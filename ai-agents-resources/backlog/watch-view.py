@@ -134,6 +134,126 @@ def set_today(identifier, enabled):
 	return False
 
 
+HEADING_ID_PATTERN = re.compile(r"^## U-(\d+) ", re.M)
+ID_MENTION_PATTERN = re.compile(r"\bU-(\d+)\b")
+
+
+def backlog_paths():
+	paths = [os.path.join(BACKLOG_DIRECTORY, name) for name in SOURCE_FILES]
+	archive_directory = os.path.join(BACKLOG_DIRECTORY, "archive")
+	paths += [os.path.join(archive_directory, name) for name in sorted(os.listdir(archive_directory)) if name.endswith(".md")]
+	return paths
+
+
+def entry_span(lines, identifier):
+	start = next((index for index, line in enumerate(lines) if line.startswith("## " + identifier + " ")), None)
+	if start is None:
+		return None
+	end = start + 1
+	while end < len(lines) and lines[end].startswith("- **"):
+		end += 1
+	return start, end
+
+
+def parent_in(texts, identifier):
+	for text in texts.values():
+		lines = text.split("\n")
+		span = entry_span(lines, identifier)
+		if span is None:
+			continue
+		for line in lines[span[0] + 1:span[1]]:
+			if line.startswith("- **Parent:**"):
+				return line[len("- **Parent:**"):].strip()
+		return None
+	return None
+
+
+def set_parent_in(texts, identifier, parent):
+	for path, text in texts.items():
+		lines = text.split("\n")
+		span = entry_span(lines, identifier)
+		if span is None:
+			continue
+		start, end = span
+		fields = [line for line in lines[start + 1:end] if not line.startswith("- **Parent:**")]
+		if parent:
+			line = "- **Parent:** " + parent
+			guessed = next((index for index, field in enumerate(fields) if field.startswith("- **Guessed:**")), None)
+			if guessed is None:
+				fields.append(line)
+			else:
+				fields.insert(guessed, line)
+		lines[start + 1:end] = fields
+		texts[path] = "\n".join(lines)
+		return
+
+
+def is_under(texts, candidate, ancestor):
+	"""True when candidate is ancestor itself or sits below it in the Parent chain."""
+	seen = set()
+	while candidate and candidate not in seen:
+		if candidate == ancestor:
+			return True
+		seen.add(candidate)
+		candidate = parent_in(texts, candidate)
+	return False
+
+
+def move_entry(identifier, target, position):
+	"""Move a user task before or after another one, or inside it as a subtask.
+
+	before and after keep the task in the target's group: its Parent becomes the target's Parent,
+	so dropping on the edge of a top-level task takes the task out of its meta task. The IDs are
+	shifted for before and after so the numbers stay in order; inside keeps the ID.
+	Every mention of a renumbered ID is rewritten in the same pass, so references stay right.
+	"""
+	with write_lock:
+		paths = backlog_paths()
+		texts = {}
+		for path in paths:
+			with open(path, encoding="utf-8") as file:
+				texts[path] = file.read()
+		numbers = sorted({int(number) for text in texts.values() for number in HEADING_ID_PATTERN.findall(text)})
+		source = int(identifier[2:])
+		target_number = int(target[2:])
+		if source not in numbers or target_number not in numbers or source == target_number:
+			return None
+		if position == "inside":
+			new_parent = target
+		else:
+			new_parent = parent_in(texts, target)
+		if new_parent and is_under(texts, new_parent, identifier):
+			raise ValueError("a task cannot be its own subtask")
+		renumbered = {}
+		if position in ("before", "after"):
+			order = [number for number in numbers if number != source]
+			index = order.index(target_number) + (0 if position == "before" else 1)
+			order.insert(index, source)
+			new_number = {old: new for old, new in zip(order, numbers) if old != new}
+			renumbered = {"U-%03d" % old: "U-%03d" % new for old, new in new_number.items()}
+		else:
+			new_number = {}
+		if parent_in(texts, identifier) != (new_parent or None):
+			set_parent_in(texts, identifier, new_parent)
+
+		def renumber(match):
+			number = int(match.group(1))
+			return "U-%03d" % new_number[number] if number in new_number else match.group(0)
+
+		changed_files = 0
+		for path in paths:
+			original = open(path, encoding="utf-8").read()
+			updated = ID_MENTION_PATTERN.sub(renumber, texts[path])
+			if updated != original:
+				temporary = path + ".tmp"
+				with open(temporary, "w", encoding="utf-8") as file:
+					file.write(updated)
+				os.replace(temporary, path)
+				changed_files += 1
+		load_generator().write_page()
+		return {"files": changed_files, "renumbered": renumbered}
+
+
 class StatusHandler(BaseHTTPRequestHandler):
 	generator = None
 
@@ -163,18 +283,41 @@ class StatusHandler(BaseHTTPRequestHandler):
 			self.send_header("Access-Control-Allow-Headers", "Content-Type")
 		self.end_headers()
 
+	def handle_move(self, request, origin):
+		identifier = request.get("id", "")
+		target = request.get("target", "")
+		position = request.get("position", "")
+		if not re.match(r"^U-\d+$", identifier) or not re.match(r"^U-\d+$", target):
+			self.send_json(400, {"error": "need two user task ids like U-012"}, origin)
+			return
+		if position not in ("before", "after", "inside"):
+			self.send_json(400, {"error": "position must be before, after or inside"}, origin)
+			return
+		try:
+			result = move_entry(identifier, target, position)
+		except ValueError as error:
+			self.send_json(400, {"error": str(error)}, origin)
+			return
+		if result is None:
+			self.send_json(404, {"error": "both tasks must exist and be different"}, origin)
+			return
+		self.send_json(200, {"ok": True, "id": identifier, "target": target, "position": position, **result}, origin)
+
 	def do_POST(self):
 		origin = self.headers.get("Origin")
 		if not self.origin_is_allowed():
 			self.send_json(403, {"error": "origin not allowed"}, None)
 			return
-		if self.path not in ("/status", "/today"):
+		if self.path not in ("/status", "/today", "/move"):
 			self.send_json(404, {"error": "unknown path"}, origin)
 			return
 		try:
 			request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or "{}")
 		except ValueError:
 			self.send_json(400, {"error": "body is not JSON"}, origin)
+			return
+		if self.path == "/move":
+			self.handle_move(request, origin)
 			return
 		identifier = request.get("id", "")
 		if not IDENTIFIER_PATTERN.match(identifier):

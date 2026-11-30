@@ -170,6 +170,16 @@ button.action {
 button.action:hover:not(:disabled) { border-color: var(--accent); background: var(--accent); color: #ffffff; }
 button.action:disabled { opacity: 0.45; cursor: default; }
 .action-message { color: var(--muted); font-size: 13px; }
+tbody tr.entry[draggable="true"] { cursor: grab; }
+tr.entry.dragging { opacity: 0.45; }
+th.grip-head, td.grip { width: 28px; padding-left: 8px; padding-right: 0; }
+td.grip { color: var(--muted); }
+td.grip svg { display: block; width: 14px; height: 12px; }
+tr.entry[draggable="true"] td.grip { cursor: grab; }
+tr.entry.drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
+tr.entry.drop-after td { box-shadow: inset 0 -2px 0 var(--accent); }
+tr.entry.drop-inside td { background: var(--hover); box-shadow: inset 0 0 0 2px var(--accent); }
+#notice { position: fixed; right: 16px; bottom: 16px; max-width: 420px; padding: 10px 14px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 13px; display: none; }
 dl.details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }
 dl.details dt { color: var(--muted); font-size: 13px; }
 dl.details dd { margin: 0; white-space: pre-wrap; }
@@ -198,6 +208,7 @@ dl.details dd { margin: 0; white-space: pre-wrap; }
 	<table>
 		<thead>
 			<tr>
+				<th class="grip-head" aria-label="Drag to reorder"></th>
 				<th class="sortable" data-key="id">ID</th>
 				<th class="sortable" data-key="title">Title</th>
 				<th class="sortable" data-key="status">Status</th>
@@ -434,6 +445,132 @@ function setToday(entry, enabled, message) {
 	});
 }
 
+const moveAddress = "http://127.0.0.1:8765/move";
+let draggedIdentifier = null;
+let dragActive = false;
+let dropTarget = null;
+
+function notice(text) {
+	let box = document.getElementById("notice");
+	if (!box) {
+		box = document.createElement("div");
+		box.id = "notice";
+		document.body.appendChild(box);
+	}
+	box.textContent = text;
+	box.style.display = "block";
+	clearTimeout(box.hideTimer);
+	box.hideTimer = setTimeout(() => { box.style.display = "none"; }, 6000);
+}
+
+function clearDropMarks() {
+	document.querySelectorAll("tr.dragging, tr.drop-before, tr.drop-after, tr.drop-inside").forEach(row => row.classList.remove("dragging", "drop-before", "drop-after", "drop-inside"));
+	dropTarget = null;
+}
+
+function setDropMark(row, position) {
+	if (dropTarget && dropTarget.row === row && dropTarget.position === position) return;
+	clearDropMarks();
+	row.classList.add("drop-" + position);
+	dropTarget = { row: row, position: position };
+}
+
+// Only user tasks (U-) can be dragged; agent findings (A-) are not moved.
+function gripIcon() {
+	const svgNamespace = "http://www.w3.org/2000/svg";
+	const icon = document.createElementNS(svgNamespace, "svg");
+	icon.setAttribute("viewBox", "0 0 14 12");
+	icon.setAttribute("aria-hidden", "true");
+	for (const y of [1, 6, 11]) {
+		const bar = document.createElementNS(svgNamespace, "line");
+		bar.setAttribute("x1", "0");
+		bar.setAttribute("x2", "14");
+		bar.setAttribute("y1", String(y));
+		bar.setAttribute("y2", String(y));
+		bar.setAttribute("stroke", "currentColor");
+		bar.setAttribute("stroke-width", "2");
+		icon.appendChild(bar);
+	}
+	return icon;
+}
+
+function makeDraggable(row, entry) {
+	if (!entry.id.startsWith("U-")) return;
+	row.dataset.id = entry.id;
+	row.draggable = true;
+	row.addEventListener("dragstart", event => {
+		dragActive = true;
+		draggedIdentifier = entry.id;
+		event.dataTransfer.effectAllowed = "move";
+		// A custom type, not text/plain: the browser never opens it as a link if a drop is missed.
+		event.dataTransfer.setData("application/x-backlog-id", entry.id);
+		row.classList.add("dragging");
+	});
+	row.addEventListener("dragend", () => {
+		dragActive = false;
+		draggedIdentifier = null;
+		clearDropMarks();
+	});
+}
+
+// The drop targets are handled once on the table body, so the indicator stays put
+// while the pointer moves over the cells and the detail rows.
+function onRowsDragOver(event) {
+	if (!draggedIdentifier) return;
+	event.preventDefault();
+	const row = event.target.closest("tr.entry");
+	if (!row || row.dataset.id === draggedIdentifier) return;
+	// Top quarter: before the row. Bottom quarter: after it. Middle: inside it, as a subtask.
+	const box = row.getBoundingClientRect();
+	const ratio = (event.clientY - box.top) / box.height;
+	setDropMark(row, ratio < 0.25 ? "before" : ratio > 0.75 ? "after" : "inside");
+}
+
+function onRowsDrop(event) {
+	if (!draggedIdentifier) return;
+	event.preventDefault();
+	const mark = dropTarget;
+	const moving = draggedIdentifier;
+	draggedIdentifier = null;
+	clearDropMarks();
+	if (mark) moveEntry(moving, mark.row.dataset.id, mark.position);
+}
+
+function setupDragAndDrop() {
+	const body = document.getElementById("rows");
+	body.addEventListener("dragover", onRowsDragOver);
+	body.addEventListener("drop", onRowsDrop);
+	// While a row is dragged, never let the browser open the dropped text as a link (http://U-058/).
+	window.addEventListener("dragover", event => { if (dragActive) event.preventDefault(); });
+	window.addEventListener("drop", event => { if (dragActive) event.preventDefault(); });
+}
+
+function moveEntry(identifier, target, position) {
+	fetch(moveAddress, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ id: identifier, target: target, position: position })
+	}).then(response => response.json().then(body => {
+		if (!response.ok) throw new Error(body.error || "request failed");
+		// The saved expanded and collapsed rows are kept by ID, so follow the renumbering.
+		const remap = body.renumbered || {};
+		try {
+			const saved = JSON.parse(localStorage.getItem(savedFilterKey)) || {};
+			["expanded", "collapsed"].forEach(key => {
+				if (Array.isArray(saved[key])) saved[key] = saved[key].map(id => remap[id] || id);
+			});
+			localStorage.setItem(savedFilterKey, JSON.stringify(saved));
+		} catch (error) {
+			// Browser storage is optional; the page still works without it.
+		}
+		const where = position === "inside" ? "inside " + target : position + " " + target;
+		notice(identifier + " moved " + where + ". Renumbered " + Object.keys(remap).length + " tasks.");
+		window.location.reload();
+	})).catch(error => {
+		notice("Not moved: " + error.message + ". Is the watcher running (launch agent com.cyril.backlog-view)?");
+	});
+}
+
 function actionRow(entry) {
 	const actions = document.createElement("div");
 	actions.className = "actions";
@@ -461,7 +598,7 @@ function detailRow(entry) {
 	const row = document.createElement("tr");
 	row.className = "details";
 	const cellElement = document.createElement("td");
-	cellElement.colSpan = 6;
+	cellElement.colSpan = 7;
 	cellElement.appendChild(actionRow(entry));
 	const list = document.createElement("dl");
 	list.className = "details";
@@ -540,6 +677,10 @@ function appendEntryRows(body, entry, depth, visibleEntries, visibleIds) {
 		titleCell.appendChild(progressBar(allChildren));
 	}
 	if (entry.summary) titleCell.title = entry.summary;
+	const gripCell = document.createElement("td");
+	gripCell.className = "grip";
+	if (entry.id.startsWith("U-")) gripCell.appendChild(gripIcon());
+	row.appendChild(gripCell);
 	const idCell = plainCell(entry.id, "id");
 	row.appendChild(idCell);
 	row.appendChild(titleCell);
@@ -547,6 +688,7 @@ function appendEntryRows(body, entry, depth, visibleEntries, visibleIds) {
 	row.appendChild(tagCell(entry));
 	row.appendChild(coloredCell("priority", entry.priority));
 	row.appendChild(coloredCell("difficulty", entry.difficulty));
+	makeDraggable(row, entry);
 	body.appendChild(row);
 	if (expandedIds.has(entry.id)) body.appendChild(detailRow(entry));
 	if (!collapsedIds.has(entry.id)) {
@@ -646,6 +788,7 @@ function restoreFilters() {
 }
 
 function setup() {
+	setupDragAndDrop();
 	fillSourceSelect(document.getElementById("source"));
 	fillSelect(document.getElementById("status"), "statuses", distinctValues("status"));
 	fillSelect(document.getElementById("tag"), "projects and tags", distinctValues("tags"));
