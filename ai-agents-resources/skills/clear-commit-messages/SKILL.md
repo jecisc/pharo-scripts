@@ -42,6 +42,7 @@ Remove dead code
 
 ## What to leave out
 
+- The tests that were run for the PR. CI takes care of it.
 - The history of the work in the session. A bug introduced and fixed during the same session is not mentioned.
 - Motivation that is not in the diff or the conversation. Leave out the "why" if it is not known.
 - Filler: "This commit aims to", "various improvements", "enhance", "robust", "seamless", "comprehensive".
