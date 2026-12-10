@@ -39,6 +39,7 @@ Remove dead code
 - Add a `Next step:` line when there is follow-up work.
 - Use bullets for several changes. Use headings, tables or code samples only for a large change that is hard to explain otherwise.
 - Do not use a fixed template.
+- Do not mention the tests you launched while doing the changes. The CI will run everything again.
 
 ## What to leave out
 

@@ -56,6 +56,12 @@ Examples are optional. Add them when the class is part of the public API, so rea
 - When the comment states an expected value, such as a displayed name or the result of a predicate, back it with a test.
 - Test classes (subclasses of `TestCase`): no `## Examples` and no `## Life cycle` section. Do not say how to run them.
 
+## Test classes
+
+- A test class (subclass of `TestCase`) does not need a class comment.
+- Write one only when there is something worth documenting, such as a fixture that is not obvious, a shared setup that a reader must know, or a non-obvious scope of the tests.
+- When you write one, keep it to the Voice and content rules and the Variables section. Do not describe the tests one by one.
+
 ## Variables
 
 When the class has instance variables, shared variables (class variables) or class instance variables, describe them in a `## Variables` section at the end of the comment. Use one subsection per kind that the class has, in this order, and skip the kinds it does not have:
