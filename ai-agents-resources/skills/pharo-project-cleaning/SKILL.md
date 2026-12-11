@@ -11,7 +11,7 @@ description: Clean a Pharo project against a fixed checklist (class comments, pr
 - Export with `repository_export` after each check, then read the diff with `--ignore-cr-at-eol`. The exporter rewrites Tonel headers, so unrelated files can show noise. Restore files whose only change is the header.
 - Never commit or open a PR without the user's explicit OK, in that message.
 - Write every class comment with the pharo-class-comment skill, and every commit message with the clear-commit-messages skill.
-- Format each method you change with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says).
+- Format each method you change with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Do not reformat a method whose code did not update.
 
 ## Checklist
 
@@ -32,6 +32,7 @@ Work through these in order. Each one points to a section below.
 - Old names are updated, for example `initialize-release` becomes `initialization`.
 - Extension methods keep their `*Package` protocol.
 - An override takes the protocol of the method it overrides, so a subclass's `printOn:` goes in the same protocol as the superclass's `printOn:`.
+- Class side #reset method should be in 'class initialization' protocol.
 - Exceptions, where the override keeps its own protocol:
   - the method is a `test` or `setUp`/`tearDown` override in a test class;
   - the superclass method is in `initialization` but the override only adds a setting of its own, not a call to `super initialize`;
