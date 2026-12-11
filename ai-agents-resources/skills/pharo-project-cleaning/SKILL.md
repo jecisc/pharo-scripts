@@ -5,13 +5,22 @@ description: Clean a Pharo project against a fixed checklist (class comments, pr
 
 # Pharo project cleaning
 
+## Choosing the commits
+
+Count the violations of each check after you find them.
+
+- **Few violations** (up to about 20 in the task): propose one commit for the whole check.
+- **Many violations** (more than about 20): propose one commit per package, or per group of related classes, so each commit can be reviewed alone.
+
+Plan the list of commits, then apply them one batch at a time (see Rules for working): after each batch, give its commit message, and wait for the user's OK before the next batch. Do not commit before that OK.
+
 ## Rules for working
 
 - Work in the running image through the Pharo MCP. Edit with `method_compile` and `class_update`, not by hand in the Tonel files (see the project's AGENTS.md and pharo-image-sync).
-- Export with `repository_export` after each check, then read the diff with `--ignore-cr-at-eol`. The exporter rewrites Tonel headers, so unrelated files can show noise. Restore files whose only change is the header.
 - Never commit or open a PR without the user's explicit OK, in that message.
 - Write every class comment with the pharo-class-comment skill, and every commit message with the clear-commit-messages skill.
-- Format each method you change with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Do not reformat a method whose code did not update.
+- Format each method you change with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Do not reformat a method whose code did not update. A change of whitespace or of the final period alone is a reformat, not a code update: never recompile a method only for that. Moving a method to another protocol does not update its code either.
+- Work in batches, one commit at a time. Apply the changes of one commit only in the image, and propose its commit message. Wait for the user to validate it before you start the next batch. Never apply several big checks, or several commits of one check, before the user has validated the previous one.
 
 ## Checklist
 
@@ -100,16 +109,8 @@ Work through these in order. Each one points to a section below.
 - Remove a temporary that is declared and never read. Warning: this can remove a variable kept on purpose, for example in a test.
 - Remove an assignment that assigns a variable to itself.
 - Remove AST nodes that do nothing: a literal, block, global, temporary, instance variable, argument, or literal or dynamic array. Keep a node when an ancestor is a return, message, pragma, dynamic array, literal array or assignment. Warning: a literal may be used as a tag, where a pragma is better, and reading an instance variable can change behaviour when the slot has a read-time action.
-- Remove trailing spaces at line ends and the final period of a method. Warning: this can also strip spaces inside a string literal.
+- Remove trailing spaces at line ends and the final period, only in methods whose code another check of the same batch updates. Never recompile a method for this alone. Warning: this can also strip spaces inside a string literal.
 
-## Choosing the commits
-
-Count the violations of each check after you find them.
-
-- **Few violations** (up to about 10 in the task): propose one commit for the whole check.
-- **Many violations** (more than about 10): propose one commit per package, or per group of related classes, so each commit can be reviewed alone.
-
-Write the proposal as a numbered list of commits, each with its files and its message. Then ask the user for the OK. Do not commit before that OK.
 
 ## Report
 
