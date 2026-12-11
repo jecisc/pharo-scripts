@@ -103,10 +103,11 @@ const loadBacklogs = async ($: Engine, force = false): Promise<boolean> => {
   return true
 }
 
+// The last pane opened is the selected tab, so the session tasks are opened last.
 const openAllPanes = async ($: PaneOpener) => {
-  await $.ui.open({ id: SESSION_PANE, title: 'Session tasks' })
   await $.ui.open({ id: CROSS_SESSION_PANE, title: 'Cross-session tasks' })
   await $.ui.open({ id: CLAUDE_PANE, title: 'Claude tasks' })
+  await $.ui.open({ id: SESSION_PANE, title: 'Session tasks' })
 }
 
 export const register: Register = on => {
@@ -162,7 +163,8 @@ export const register: Register = on => {
     if (typeof parsed === 'string') return { deny: parsed }
     const previous = withNumbers(await read($, tasks))
     const updated = numbered(previous, parsed)
-    await update($, tasks, () => updated)
+    // Kept with the transcript so the tasks come back when the session is resumed (the desktop app restarts it after a sleep).
+    await update($, tasks, () => updated, { lasts: 'transcript' })
     void $.ui.open({ id: SESSION_PANE, title: 'Session tasks' })
     const remaining = updated.filter(task => task.status !== 'done').length
     const numbers = updated.map(task => `#${task.number} ${task.title} (${task.status})`).join('; ')
