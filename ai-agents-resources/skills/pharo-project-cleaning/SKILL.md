@@ -11,6 +11,7 @@ Count the violations of each check after you find them.
 
 - **Few violations** (up to about 20 in the task): propose one commit for the whole check.
 - **Many violations** (more than about 20): propose one commit per package, or per group of related classes, so each commit can be reviewed alone.
+- **Class comments** are one commit for the whole project, however many classes they cover: each one only adds a comment, so they are reviewed together.
 
 Plan the list of commits, then apply them one batch at a time (see Rules for working): after each batch, give its commit message, and wait for the user's OK before the next batch. Do not commit before that OK.
 

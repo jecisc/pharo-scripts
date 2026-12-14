@@ -49,6 +49,7 @@ check() {  # check COMMAND HINT
 check git     "Install Xcode Command Line Tools: xcode-select --install"
 check python3 "Install Python 3 (for example: brew install python)"
 check jq      "Needed by the status line. Install: brew install jq"
+check gh      "Needed by scripts/weekly-activity.py. Install: brew install gh, then run: gh auth login"
 check claude  "Install Claude Code, then re-run this script."
 check opencode "Install opencode, then re-run this script."
 
