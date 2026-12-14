@@ -1,7 +1,9 @@
 "
-I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one. For the selected fix, my button checks out its branch, loads its code and opens the commit window of Iceberg with the suggested message.
+I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one, and open a pull request for each. For the selected fix, my first button checks out its branch, loads its code and opens the commit window of Iceberg with the suggested message. Once it is committed, my second button opens the pull request window of Iceberg with the suggested title and description.
 
 Only one commit window is open at a time, because such a window commits on the branch that is checked out when the user presses its button.
+
+Nothing is pushed until the user confirms the pull request window.
 
 ## Variables
 
@@ -10,6 +12,7 @@ Only one commit window is open at a time, because such a window commits on the b
 - **fixesTable** (`SpTablePresenter`): the fixes, with their repository, branch, commit subject and state.
 - **messageText** (`SpTextPresenter`): the commit message of the selected fix.
 - **showButton** (`SpButtonPresenter`): shows the selected fix.
+- **pullRequestButton** (`SpButtonPresenter`): opens the pull request of the selected fix. Only enabled when the fix is committed and has no pull request.
 - **commitBrowser** (`IceTipCommitBrowser`): the commit window of the last fix shown, nil once it is closed.
 "
 Class {
@@ -19,7 +22,8 @@ Class {
 		'fixesTable',
 		'messageText',
 		'showButton',
-		'commitBrowser'
+		'commitBrowser',
+		'pullRequestButton'
 	],
 	#category : 'PharoSettings-Scripts-FixesReview',
 	#package : 'PharoSettings-Scripts',
@@ -41,7 +45,17 @@ IndependentFixesPresenter >> defaultLayout [
 		  add: fixesTable;
 		  add: messageText height: 130;
 		  add: showButton expand: false;
+		  add: pullRequestButton expand: false;
 		  yourself
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> informPullRequestFailure: aString [
+
+	self application newInform
+		title: 'The pull request is not open';
+		message: aString;
+		openModal
 ]
 
 { #category : 'initialization' }
@@ -56,7 +70,7 @@ IndependentFixesPresenter >> initializePresenters [
 			               yourself);
 		              addColumn: (SpStringTableColumn title: 'Commit subject' evaluated: #title);
 		              addColumn: ((SpStringTableColumn title: 'State' evaluated: #state)
-			               width: 110;
+			               width: 120;
 			               yourself);
 		              items: IndependentFix fixes;
 		              yourself.
@@ -68,6 +82,12 @@ IndependentFixesPresenter >> initializePresenters [
 		              action: [ self showSelectedFix ];
 		              enabled: false;
 		              yourself.
+	pullRequestButton := self newButton
+		                     label: 'Write and open the pull request';
+		                     help: 'Commit the fix first. You can correct the title and the description before anything is pushed.';
+		                     action: [ self writePullRequestOfSelectedFix ];
+		                     enabled: false;
+		                     yourself.
 	fixesTable
 		whenSelectedItemChangedDo: [ :fix | self selectedFixChangedTo: fix ];
 		selectIndex: 1
@@ -90,10 +110,52 @@ IndependentFixesPresenter >> messageText [
 ]
 
 { #category : 'private' }
+IndependentFixesPresenter >> newPullRequestPresenterFor: aFix [
+	"The window of Iceberg proposes the branch checked out and its last commit, which can be those of another fix."
+
+	| presenter |
+	presenter := IceGitHubCreatePullRequestPresenter
+		             newApplication: self application
+		             repository: aFix repository
+		             credentials: IceGitHubAPI ensureCredentials
+		             headRemote: aFix remote.
+	presenter headBranchList selectItem: aFix branchName.
+	presenter titlePanel text: aFix pullRequestTitle.
+	presenter bodyPanel text: aFix pullRequestDescription.
+	presenter onAccept: [ :pullRequest | self openPullRequest: pullRequest of: aFix ].
+	^ presenter
+]
+
+{ #category : 'actions' }
+IndependentFixesPresenter >> openPullRequest: aPullRequestDefinition of: aFix [
+	"The useful part of an error of GitHub is in its body, for example that the branch already has a pull request."
+
+	[ [ aFix openPullRequest: aPullRequestDefinition ] on: IceGitHubError do: [ :error | ^ self informPullRequestFailure: error messageText , String cr , error messageBody ] ]
+		on: IceError
+		do: [ :error | ^ self informPullRequestFailure: error description ].
+	self refreshStates.
+	WebBrowser openOn: aFix pullRequestUrl
+]
+
+{ #category : 'accessing' }
+IndependentFixesPresenter >> pullRequestButton [
+
+	^ pullRequestButton
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> refreshStates [
+
+	fixesTable refresh.
+	self updatePullRequestButton
+]
+
+{ #category : 'private' }
 IndependentFixesPresenter >> selectedFixChangedTo: aFix [
 
 	messageText text: (aFix ifNil: [ '' ] ifNotNil: [ aFix message ]).
-	showButton enabled: aFix isNotNil
+	showButton enabled: aFix isNotNil.
+	self updatePullRequestButton
 ]
 
 { #category : 'accessing' }
@@ -110,7 +172,7 @@ IndependentFixesPresenter >> showSelectedFix [
 	commitBrowser ifNotNil: [ :browser | browser withWindowDo: [ :window | window close ] ].
 	fix := fixesTable selectedItem.
 	fix show.
-	fixesTable refresh.
+	self refreshStates.
 	commitBrowser := IceTipCommitBrowser onRepository: fix repository.
 	commitBrowser commentPanel commentText text: fix message.
 	commitBrowser asWindow
@@ -118,6 +180,24 @@ IndependentFixesPresenter >> showSelectedFix [
 		initialPosition: 620 @ 60;
 		whenClosedDo: [
 			commitBrowser := nil.
-			fixesTable refresh ];
+			self refreshStates ];
+		open
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> updatePullRequestButton [
+
+	| fix |
+	fix := fixesTable selectedItem.
+	pullRequestButton enabled: (fix isNotNil and: [ fix canOpenPullRequest ])
+]
+
+{ #category : 'actions' }
+IndependentFixesPresenter >> writePullRequestOfSelectedFix [
+	"Nothing is pushed until the user confirms the window."
+
+	(self newPullRequestPresenterFor: fixesTable selectedItem) asModalWindow
+		initialExtent: 900 @ 380;
+		centeredRelativeTo: self window;
 		open
 ]

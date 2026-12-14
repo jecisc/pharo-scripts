@@ -6,12 +6,24 @@ Class {
 		'repository',
 		'previousFixes',
 		'firstFix',
-		'secondFix'
+		'secondFix',
+		'remoteFolder'
 	],
 	#category : 'PharoSettings-Scripts-Tests-FixesReview',
 	#package : 'PharoSettings-Scripts-Tests',
 	#tag : 'FixesReview'
 }
+
+{ #category : 'helpers' }
+IndependentFixTest >> addRemote [
+	"A bare repository on the disk, so that nothing goes out of the machine."
+
+	remoteFolder := (FileLocator temp / UUID new asString36) asFileReference.
+	(LGitRepository on: remoteFolder) initBare: true.
+	repository addRemote: ((IceGitRemote url: 'file://' , remoteFolder fullName)
+		 name: 'origin';
+		 yourself)
+]
 
 { #category : 'helpers' }
 IndependentFixTest >> addedPackageName [
@@ -23,6 +35,14 @@ IndependentFixTest >> addedPackageName [
 IndependentFixTest >> commit: aMessage [
 
 	repository workingCopy commitChanges: repository workingCopyDiff withMessage: aMessage
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> commitFirstFix [
+
+	firstFix show.
+	self mock compile: 'first ^ 1'.
+	self commit: firstFix message
 ]
 
 { #category : 'helpers' }
@@ -44,6 +64,17 @@ IndependentFixTest >> mock [
 IndependentFixTest >> newFixOnBranch: aBranchName [
 
 	^ IndependentFix inRepositoryNamed: self repositoryName branch: aBranchName message: 'Fix the mock'
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> newPullRequestThatDoes: aBlock [
+
+	^ IndependentFixPullRequestMock new
+		  title: 'Corrected title';
+		  body: 'Corrected description';
+		  headRemote: repository origin;
+		  sendBlock: aBlock;
+		  yourself
 ]
 
 { #category : 'helpers' }
@@ -83,6 +114,7 @@ IndependentFixTest >> tearDown [
 
 	repository ifNotNil: [ :aRepository | aRepository forget ].
 	folder ifNotNil: [ :aFolder | aFolder ensureDeleteAll ].
+	remoteFolder ifNotNil: [ :aFolder | aFolder ensureDeleteAll ].
 	{
 		self packageName.
 		self addedPackageName } do: [ :name | PackageOrganizer default packageNamed: name ifPresent: [ :package | package removeFromSystem ] ].
@@ -129,6 +161,48 @@ IndependentFixTest >> testHideLoadsTheCodeWithoutTheFix [
 	self deny: firstFix isShown.
 	self deny: (self mock includesSelector: #first).
 	self deny: repository isModified
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testOnlyACommittedFixCanHaveAPullRequest [
+
+	self deny: firstFix canOpenPullRequest.
+	self commitFirstFix.
+	self assert: firstFix canOpenPullRequest.
+	self deny: secondFix canOpenPullRequest
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testOpenPullRequestPushesTheBranchOfTheFix [
+	"Another fix is checked out, and its branch must not be pushed."
+
+	self addRemote.
+	self commitFirstFix.
+	secondFix show.
+	firstFix openPullRequest: (self newPullRequestThatDoes: [
+		 self assert: (repository origin branches collect: [ :branch | branch shortname ] as: Array) equals: #( 'first-fix' ).
+		 { ('html_url' -> 'https://example.com/pull/1') } asDictionary ]).
+	self assert: firstFix pullRequestUrl equals: 'https://example.com/pull/1'.
+	self deny: firstFix canOpenPullRequest
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testPullRequestKeepsTheCorrectedTextWhenItFails [
+
+	self addRemote.
+	self commitFirstFix.
+	self should: [ firstFix openPullRequest: (self newPullRequestThatDoes: [ IceError signal: 'Refused' ]) ] raise: IceError.
+	self assert: firstFix pullRequestTitle equals: 'Corrected title'.
+	self assert: firstFix pullRequestDescription equals: 'Corrected description'.
+	self assert: firstFix canOpenPullRequest
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testPullRequestTextComesFromTheCommitMessage [
+
+	firstFix message: (String cr join: #( 'Fix the mock' '' 'It was broken.' 'It works.' )).
+	self assert: firstFix pullRequestTitle equals: 'Fix the mock'.
+	self assert: firstFix pullRequestDescription equals: (String cr join: #( 'It was broken.' 'It works.' ))
 ]
 
 { #category : 'tests' }

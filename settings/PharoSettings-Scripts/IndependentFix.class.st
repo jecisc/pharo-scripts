@@ -1,5 +1,5 @@
 "
-I represent a proposed change that the user reviews and commits alone, on its own branch of a local clone. Several fixes can touch the same packages of the same repository, so only one of them is loaded at a time per repository: `IndependentFix>>#show` checks out my branch and loads my code, and keeps the uncommitted code of the fix shown before.
+I represent a proposed change that the user reviews, commits and sends as a pull request alone, on its own branch of a local clone. Several fixes can touch the same packages of the same repository, so only one of them is loaded at a time per repository: `IndependentFix>>#show` checks out my branch and loads my code, and keeps the uncommitted code of the fix shown before.
 
 My class side holds the fixes of the current review. `IndependentFixesPresenter` displays them.
 
@@ -8,7 +8,8 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 1. `IndependentFix class>>#inRepositoryNamed:branch:message:` creates me and adds me to the review. My branch exists already and has no commit of its own.
 2. `IndependentFix>>#show` makes the image ready to write or correct my code.
 3. The user commits from `IndependentFixesPresenter`, and my state becomes `committed`.
-4. `IndependentFix class>>#reset` ends the review.
+4. The user opens my pull request from `IndependentFixesPresenter`, which pushes my branch, and my state becomes `pull request open`.
+5. `IndependentFix class>>#reset` ends the review.
 
 ## Implementation Notes
 
@@ -22,6 +23,9 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 - **repository** (`IceRepository`): the local clone to commit to.
 - **branchName** (`String`): the name of my branch in this clone.
 - **message** (`String`): the suggested commit message. Its first line is the subject.
+- **pullRequestTitle** (`String`): the suggested title of my pull request. Nil when it is the subject of the commit.
+- **pullRequestDescription** (`String`): the suggested description of my pull request. Nil when it is the rest of the commit message.
+- **pullRequestUrl** (`String`): the address of my pull request. Nil until it is opened from the review.
 - **startCommit** (`IceGitCommit`): the commit of my branch when the review started. My branch has been committed to when it left it.
 - **keptSnapshots** (`Dictionary of String to MCSnapshot`): the code of my modified packages, by package name, as it was when I was last shown or hidden.
 - **isLoaded** (`Boolean`): whether `IndependentFix>>#show` loaded my code, as long as the branch did not change since.
@@ -39,7 +43,10 @@ Class {
 		'message',
 		'startCommit',
 		'keptSnapshots',
-		'isLoaded'
+		'isLoaded',
+		'pullRequestTitle',
+		'pullRequestDescription',
+		'pullRequestUrl'
 	],
 	#classInstVars : [
 		'fixes'
@@ -87,6 +94,12 @@ IndependentFix >> branchName [
 	^ branchName
 ]
 
+{ #category : 'testing' }
+IndependentFix >> canOpenPullRequest [
+
+	^ self hasPullRequest not and: [ self isCommitted ]
+]
+
 { #category : 'private' }
 IndependentFix >> checkout: aCommitish [
 	"Iceberg updates only the packages that are already loaded, so the packages that a fix adds are loaded and removed here."
@@ -99,6 +112,12 @@ IndependentFix >> checkout: aCommitish [
 		workingCopy basicRemovePackage: (workingCopy packageNamed: name).
 		PackageOrganizer default packageNamed: name ifPresent: [ :package | package removeFromSystem ] ].
 	workingCopy loadPackagesNamed: (commitPackageNames copyWithoutAll: startCommit packageNames) fromCommit: aCommitish commit
+]
+
+{ #category : 'testing' }
+IndependentFix >> hasPullRequest [
+
+	^ pullRequestUrl isNotNil
 ]
 
 { #category : 'actions' }
@@ -168,6 +187,53 @@ IndependentFix >> message: aString [
 	message := aString
 ]
 
+{ #category : 'actions' }
+IndependentFix >> openPullRequest: aPullRequestDefinition [
+	"Push my branch, then open the pull request on GitHub. Its text can have been corrected by the user, so I keep it first to propose it again if something fails."
+
+	pullRequestTitle := aPullRequestDefinition title.
+	pullRequestDescription := aPullRequestDefinition body.
+	self branch pushTo: aPullRequestDefinition headRemote.
+	pullRequestUrl := aPullRequestDefinition send at: 'html_url'
+]
+
+{ #category : 'accessing' }
+IndependentFix >> pullRequestDescription [
+
+	^ pullRequestDescription ifNil: [ (String cr join: message lines allButFirst) trim ]
+]
+
+{ #category : 'accessing' }
+IndependentFix >> pullRequestDescription: aString [
+
+	pullRequestDescription := aString
+]
+
+{ #category : 'accessing' }
+IndependentFix >> pullRequestTitle [
+
+	^ pullRequestTitle ifNil: [ self title ]
+]
+
+{ #category : 'accessing' }
+IndependentFix >> pullRequestTitle: aString [
+
+	pullRequestTitle := aString
+]
+
+{ #category : 'accessing' }
+IndependentFix >> pullRequestUrl [
+
+	^ pullRequestUrl
+]
+
+{ #category : 'accessing' }
+IndependentFix >> remote [
+	"The remote to push my branch to, unless the user chooses another one."
+
+	^ self branch hasUpstream ifTrue: [ self branch upstream remote ] ifFalse: [ repository origin ]
+]
+
 { #category : 'accessing' }
 IndependentFix >> repository [
 
@@ -198,6 +264,7 @@ IndependentFix >> show [
 { #category : 'accessing' }
 IndependentFix >> state [
 
+	self hasPullRequest ifTrue: [ ^ 'pull request open' ].
 	self isCommitted ifTrue: [ ^ 'committed' ].
 	^ self isShown ifTrue: [ 'checked out' ] ifFalse: [ 'to review' ]
 ]

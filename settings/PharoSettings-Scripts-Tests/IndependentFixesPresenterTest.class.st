@@ -1,36 +1,16 @@
 Class {
 	#name : 'IndependentFixesPresenterTest',
-	#superclass : 'TestCase',
-	#instVars : [
-		'previousFixes'
-	],
+	#superclass : 'IndependentFixTest',
 	#category : 'PharoSettings-Scripts-Tests-FixesReview',
 	#package : 'PharoSettings-Scripts-Tests',
 	#tag : 'FixesReview'
 }
 
-{ #category : 'running' }
-IndependentFixesPresenterTest >> setUp [
-
-	super setUp.
-	previousFixes := IndependentFix fixes.
-	IndependentFix reset
-]
-
-{ #category : 'running' }
-IndependentFixesPresenterTest >> tearDown [
-
-	IndependentFix instVarNamed: 'fixes' put: previousFixes.
-	super tearDown
-]
-
 { #category : 'tests' }
 IndependentFixesPresenterTest >> testFirstFixIsSelected [
 
 	| presenter |
-	IndependentFix fixes
-		add: (IndependentFix new message: 'Fix the first mock');
-		add: (IndependentFix new message: 'Fix the second mock').
+	firstFix message: 'Fix the first mock'.
 	presenter := IndependentFixesPresenter new.
 	self assert: presenter messageText text asString equals: 'Fix the first mock'.
 	self assert: presenter showButton isEnabled
@@ -39,5 +19,17 @@ IndependentFixesPresenterTest >> testFirstFixIsSelected [
 { #category : 'tests' }
 IndependentFixesPresenterTest >> testNothingToShowWithoutFix [
 
-	self deny: IndependentFixesPresenter new showButton isEnabled
+	| presenter |
+	IndependentFix reset.
+	presenter := IndependentFixesPresenter new.
+	self deny: presenter showButton isEnabled.
+	self deny: presenter pullRequestButton isEnabled
+]
+
+{ #category : 'tests' }
+IndependentFixesPresenterTest >> testPullRequestNeedsACommit [
+
+	self deny: IndependentFixesPresenter new pullRequestButton isEnabled.
+	self commitFirstFix.
+	self assert: IndependentFixesPresenter new pullRequestButton isEnabled
 ]
