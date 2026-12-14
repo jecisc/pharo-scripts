@@ -1,0 +1,210 @@
+"
+I represent a proposed change that the user reviews and commits alone, on its own branch of a local clone. Several fixes can touch the same packages of the same repository, so only one of them is loaded at a time per repository: `IndependentFix>>#show` checks out my branch and loads my code, and keeps the uncommitted code of the fix shown before.
+
+My class side holds the fixes of the current review. `IndependentFixesPresenter` displays them.
+
+## Life cycle
+
+1. `IndependentFix class>>#inRepositoryNamed:branch:message:` creates me and adds me to the review. My branch exists already and has no commit of its own.
+2. `IndependentFix>>#show` makes the image ready to write or correct my code.
+3. The user commits from `IndependentFixesPresenter`, and my state becomes `committed`.
+4. `IndependentFix class>>#reset` ends the review.
+
+## Implementation Notes
+
+- My uncommitted code lives in the image only. It is lost if the image is not saved, and if the branch is changed with Iceberg instead of `IndependentFix>>#show`.
+- I keep the packages that my change modifies or adds. A change that removes a whole package is not kept.
+
+## Variables
+
+### Instance variables
+
+- **repository** (`IceRepository`): the local clone to commit to.
+- **branchName** (`String`): the name of my branch in this clone.
+- **message** (`String`): the suggested commit message. Its first line is the subject.
+- **startCommit** (`IceGitCommit`): the commit of my branch when the review started. My branch has been committed to when it left it.
+- **keptSnapshots** (`Dictionary of String to MCSnapshot`): the code of my modified packages, by package name, as it was when I was last shown or hidden.
+- **isLoaded** (`Boolean`): whether `IndependentFix>>#show` loaded my code, as long as the branch did not change since.
+
+### Class instance variables
+
+- **fixes** (`OrderedCollection of IndependentFix`): the fixes of the current review.
+"
+Class {
+	#name : 'IndependentFix',
+	#superclass : 'Object',
+	#instVars : [
+		'repository',
+		'branchName',
+		'message',
+		'startCommit',
+		'keptSnapshots',
+		'isLoaded'
+	],
+	#classInstVars : [
+		'fixes'
+	],
+	#category : 'PharoSettings-Scripts-FixesReview',
+	#package : 'PharoSettings-Scripts',
+	#tag : 'FixesReview'
+}
+
+{ #category : 'accessing' }
+IndependentFix class >> fixes [
+
+	^ fixes ifNil: [ fixes := OrderedCollection new ]
+]
+
+{ #category : 'instance creation' }
+IndependentFix class >> inRepositoryNamed: aRepositoryName branch: aBranchName message: aString [
+	"Add a fix to the review. The branch must exist in the clone and have no commit of its own yet."
+
+	| repository fix |
+	repository := IceRepository registry detect: [ :aRepository | aRepository name = aRepositoryName ].
+	fix := self new
+		       setRepository: repository branchName: aBranchName message: aString;
+		       yourself.
+	self fixes add: fix.
+	^ fix
+]
+
+{ #category : 'class initialization' }
+IndependentFix class >> reset [
+	"Forget the fixes. Hide the shown ones first to get the start code of their repositories back."
+
+	fixes := nil
+]
+
+{ #category : 'accessing' }
+IndependentFix >> branch [
+
+	^ repository branchNamed: branchName
+]
+
+{ #category : 'accessing' }
+IndependentFix >> branchName [
+
+	^ branchName
+]
+
+{ #category : 'private' }
+IndependentFix >> checkout: aCommitish [
+	"Iceberg updates only the packages that are already loaded, so the packages that a fix adds are loaded and removed here."
+
+	| workingCopy commitPackageNames |
+	workingCopy := repository workingCopy.
+	commitPackageNames := aCommitish packageNames.
+	aCommitish checkout.
+	(workingCopy packageNames copyWithoutAll: commitPackageNames) do: [ :name |
+		workingCopy basicRemovePackage: (workingCopy packageNamed: name).
+		PackageOrganizer default packageNamed: name ifPresent: [ :package | package removeFromSystem ] ].
+	workingCopy loadPackagesNamed: (commitPackageNames copyWithoutAll: startCommit packageNames) fromCommit: aCommitish commit
+]
+
+{ #category : 'actions' }
+IndependentFix >> hide [
+	"Keep my uncommitted changes, then load the code the repository had without me."
+
+	self keepChanges.
+	repository discardChanges.
+	self checkout: startCommit.
+	isLoaded := false
+]
+
+{ #category : 'initialization' }
+IndependentFix >> initialize [
+
+	super initialize.
+	isLoaded := false.
+	keptSnapshots := Dictionary new
+]
+
+{ #category : 'private' }
+IndependentFix >> installKeptSnapshots [
+	"One loader for all the packages, because a class can have its superclass in another package of the fix."
+
+	| workingCopy loader |
+	workingCopy := repository workingCopy.
+	loader := MCPackageLoader new.
+	keptSnapshots keysAndValuesDo: [ :name :snapshot |
+		PackageOrganizer default ensurePackage: name.
+		(workingCopy includesPackageNamed: name) ifFalse: [ workingCopy addPackageNamed: name ].
+		loader updatePackage: (MCPackage named: name) withSnapshot: snapshot ].
+	loader load.
+	keptSnapshots keysDo: [ :name | workingCopy forceCalculateOneDirtyPackage: (workingCopy packageNamed: name) ]
+]
+
+{ #category : 'testing' }
+IndependentFix >> isCommitted [
+	"A fix corrected after its commit is to review again."
+
+	self branch commit id = startCommit id ifTrue: [ ^ false ].
+	^ self isShown ifTrue: [ repository isModified not ] ifFalse: [ keptSnapshots isEmpty ]
+]
+
+{ #category : 'testing' }
+IndependentFix >> isShown [
+	"The branch is checked because it can be changed with Iceberg, which loads another code."
+
+	^ isLoaded and: [ repository headDescription = branchName ]
+]
+
+{ #category : 'private' }
+IndependentFix >> keepChanges [
+
+	keptSnapshots := Dictionary new.
+	repository modifiedPackages do: [ :package | keptSnapshots at: package name put: (MCPackage named: package name) snapshot ]
+]
+
+{ #category : 'accessing' }
+IndependentFix >> message [
+
+	^ message
+]
+
+{ #category : 'accessing' }
+IndependentFix >> message: aString [
+
+	message := aString
+]
+
+{ #category : 'accessing' }
+IndependentFix >> repository [
+
+	^ repository
+]
+
+{ #category : 'initialization' }
+IndependentFix >> setRepository: aRepository branchName: aBranchName message: aString [
+
+	repository := aRepository.
+	branchName := aBranchName.
+	message := aString.
+	startCommit := self branch commit
+]
+
+{ #category : 'actions' }
+IndependentFix >> show [
+	"Check out my branch and load my code. The code of the fix shown until now in the same repository is kept for later."
+
+	self isShown ifTrue: [ ^ self keepChanges ].
+	self class fixes do: [ :fix | (fix repository = repository and: [ fix isShown ]) ifTrue: [ fix hide ] ].
+	repository isModified ifTrue: [ self error: repository name , ' has changes that belong to no fix. Commit or discard them first.' ].
+	self checkout: self branch.
+	self installKeptSnapshots.
+	isLoaded := true
+]
+
+{ #category : 'accessing' }
+IndependentFix >> state [
+
+	self isCommitted ifTrue: [ ^ 'committed' ].
+	^ self isShown ifTrue: [ 'checked out' ] ifFalse: [ 'to review' ]
+]
+
+{ #category : 'accessing' }
+IndependentFix >> title [
+	"The first line of my message is the subject of the commit."
+
+	^ message lines first
+]

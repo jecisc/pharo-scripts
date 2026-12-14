@@ -12,7 +12,8 @@ BaselineOfPharoSettings >> baseline: spec [
 	spec for: #common do: [
 			spec
 				package: 'PharoSettings' with: [ spec requires: #( 'PharoSettings-Scripts' ) ];
-				package: 'PharoSettings-Scripts' ].
+				package: 'PharoSettings-Scripts';
+				package: 'PharoSettings-Scripts-Tests' with: [ spec requires: #( 'PharoSettings-Scripts' ) ] ].
 
 	spec for: (self pharoVersionsFrom: 11) do: [ spec package: 'PharoSettings11' with: [ spec requires: #( 'PharoSettings' ) ] ].
 
