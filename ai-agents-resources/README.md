@@ -13,7 +13,7 @@ To set up a new machine, run `./setup.sh` from this folder. It checks prerequisi
 | `skills/` | Your personal skills. Each folder holds one `SKILL.md`. Linked into `~/.claude/skills/` and `~/.config/opencode/skills/`. |
 | `skills/make-skill/` | Skill that explains how to create a new personal skill. |
 | `scripts/link-skills.sh` | Creates the skill symlinks. Run it after adding a skill. |
-| `scripts/weekly-activity.py` | Prints in Markdown the GitHub pull requests and releases of the previous week, as a base for the weekly report. Use `--date YYYY-MM-DD` for the week of another day. Needs `gh`. |
+| `scripts/weekly-activity.py` | Prints in Markdown the GitHub pull requests, commits pushed without pull request and releases of the previous week, as a base for the weekly report. Use `--date YYYY-MM-DD` for the week of another day. Needs `gh`. |
 | `claude/statusline-command.sh` | Status line script (git branch, context, rate limits, model). Symlinked into `~/.claude/`. |
 | `claude/task-list/` | Source of the task-list plugin: the Tasks side pane and the `set_tasks` tool. The Claude Code marketplace `cyril-mods` points here. |
 | `claude/templates/` | Templates for `~/.claude/settings.json` and `~/.claude/CLAUDE.md`. Placeholders `{{HOME}}` and `{{REPO}}` are filled in by `setup.sh`. |
