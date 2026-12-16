@@ -33,6 +33,7 @@ Work through these in order. Each one points to a section below.
 4. Tests: see [Tests](#tests).
 5. Nil and emptiness: see [Nil and emptiness](#nil-and-emptiness).
 6. Code rules: see [Code rules](#code-rules).
+7. Abstract methods: see [Abstract methods](#abstract-methods).
 
 ## Protocols
 
@@ -112,6 +113,53 @@ Work through these in order. Each one points to a section below.
 - Remove AST nodes that do nothing: a literal, block, global, temporary, instance variable, argument, or literal or dynamic array. Keep a node when an ancestor is a return, message, pragma, dynamic array, literal array or assignment. Warning: a literal may be used as a tag, where a pragma is better, and reading an instance variable can change behaviour when the slot has a read-time action.
 - Remove trailing spaces at line ends and the final period, only in methods whose code another check of the same batch updates. Never recompile a method for this alone. Warning: this can also strip spaces inside a string literal.
 
+
+## Abstract methods
+
+Three checks on `subclassResponsibility`, on the instance side and the class side:
+
+- **Not marked abstract**: a class has abstract methods, its own or inherited, and has subclasses or defines one of these methods itself, but `isAbstract` answers false. This is the default answer, even for a class that defines abstract methods.
+- **Not implemented**: a class without subclasses inherits an abstract method, and is not marked abstract. Sending the method raises an error.
+- **Not declared**: all the direct subclasses (two or more) implement a method that their superclass does not understand.
+
+Find them with this script rather than with `ReSubclassResponsibilityNotDefinedRule` and `ReMissingSubclassResponsibilityRule`: these only look at direct subclasses and ignore `isAbstract`, and `critique_run` names the superclass but neither the subclass nor the selector. Replace `MyProject` by the prefix of the packages.
+
+```smalltalk
+| classes |
+classes := (PackageOrganizer default packages select: [ :package | package name beginsWith: 'MyProject' ]) flatCollect: [ :package | package definedClasses asArray ].
+String streamContents: [ :stream |
+	classes do: [ :class | | abstractMethods |
+		abstractMethods := { class. class class } flatCollect: [ :side | (side allSelectors collect: [ :selector | side lookupSelector: selector ] as: Array) select: [ :method | method isSubclassResponsibility ] ].
+		(abstractMethods isNotEmpty and: [ class isAbstract not ]) ifTrue: [
+			(class subclasses isNotEmpty or: [ class hasAbstractMethods ])
+				ifTrue: [ stream print: class; << ' is not marked abstract'; cr ]
+				ifFalse: [ abstractMethods do: [ :method | stream print: class; << ' does not implement '; print: method; cr ] ] ].
+		class subclasses size > 1 ifTrue: [
+			{ class. class class } do: [ :side |
+				side subclasses first selectors do: [ :selector |
+					((side canUnderstand: selector) not and: [ side subclasses allSatisfy: [ :subclass | subclass includesSelector: selector ] ]) ifTrue: [ stream print: side; << ' does not declare '; print: selector; cr ] ] ] ] ] ]
+```
+
+Fixing a class that is not marked abstract:
+
+- Check first that nothing creates instances of the class itself. If something does, the class is concrete and lacks implementations: treat it as "not implemented".
+- Define `isAbstract` on the class side, in the protocol `testing`, as `^ self == MyClass`. Never `^ true`: the subclasses would inherit it and be abstract too. Compare the class, not its name, so that a rename keeps the method right.
+
+Fixing a method that is not implemented:
+
+- Decide first whether the class is concrete. If nothing creates instances of it, such as a class made for the users of a framework to subclass, it is abstract: mark it as above and implement nothing.
+- Otherwise read the senders and the sibling implementations, then implement the method with a real answer. Never add `^ nil` or an empty method only to silence the check.
+- In a stub or a mock, a simple neutral value of the right type is a real answer.
+- If the method makes no sense for the class, use `shouldNotImplement` when nothing can send it to an instance. If something can, the method may be declared too high in the hierarchy: ask the user.
+- If most subclasses would give the same answer, a default in the superclass may be better than an abstract method: ask the user.
+
+Fixing a method that is not declared:
+
+- Declare it in the superclass with `self subclassResponsibility`, in the protocol of the implementations, with a comment saying what it answers. If all the implementations have the same code, move that code to the superclass and remove them instead.
+- Declare it in the package of the implementations: when they are extension methods, the declaration is an extension of the same package, so that the superclass's package gets no new dependency.
+- Leave it when the subclasses share the name by coincidence and nobody sends it without knowing the exact class.
+
+Declaring a method can reveal a class that does not implement it or that is not marked abstract: run the script again after the fixes.
 
 ## Report
 
