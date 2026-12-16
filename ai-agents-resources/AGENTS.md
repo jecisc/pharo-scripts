@@ -39,6 +39,7 @@
 - Avoid the use of #isKindOf: and #respondsTo: when possible. If you want to use it, ask me if it's ok in this context
 - If you override a method, favors the use of the protocol in the superclass
 - If you send multiple messages to the same receiver, prefer a cascade except for assertions in a test case
+- Do not write an instance method that gathers multiple setters, such as `setName:email:dateAndTime:`. Write one setter per variable, and cascade them in the class-side constructor: `self new name: aString; email: anEmailString; yourself`
 - Class initializations should not have a super initialize call
 - Put every class you create in a package tag, never in the root of its package. Reuse an existing tag of the package when one fits. The only exception is a baseline (`BaselineOf*`), which is alone in its package
 - In blocks, do not prefix variable names by "each". If it is a selector, call it "selector" and not "eachSelector"
