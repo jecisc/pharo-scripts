@@ -37,7 +37,10 @@ Remove dead code
 - Title: same rule as the commit subject.
 - Description: a few plain sentences in first person when useful, for example "I propose to deprecate it" or "I'd like a review from @name". Name the related PRs as a plain list of links.
 - Add a `Next step:` line when there is follow-up work.
-- Use bullets for several changes. Use headings, tables or code samples only for a large change that is hard to explain otherwise.
+- When the change fixes a bug or adds a missing feature, include a short snippet that reproduces the problem in the description, and say what happens before and after. The maintainers use it to check the change.
+  - Keep it minimal and complete, so that it runs as is in a Playground on the base branch. Run it without the change and with it before writing what it gives.
+  - Skip it when there is nothing to reproduce, such as for a refactoring, documentation or a change that only adds tests.
+- Use bullets for several changes. Use headings, tables or other code samples only for a large change that is hard to explain otherwise.
 - Do not use a fixed template.
 - Do not mention the tests you launched while doing the changes. The CI will run everything again.
 
