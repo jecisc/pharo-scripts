@@ -257,7 +257,7 @@ PharoCommonSettings class >> removeSomeRules [
 	#(#GRNonPortableSourceFormatRule #GRTestAssertionsRule #GRUsesCurlyBraceArraysRule #GRAnsiStreamsRule #GRAnsiExceptionsRule #GREmptyStatementsRule #GRInvalidObjectInitializationRule #GRUsesLiteralByteArraysRule #GRAnsiStringsRule #GRAnsiConvertorRule #GRObjectInRule #GRNonPortableMessageRule #GRAnsiConditionalsRule #GRAnsiBooleansRule #GRBasicNewInitializeMissingRule #GRAnsiCollectionsRule #GRUsesClassForHashRule #GRUsesCanPerformOrUnderstandRule #GRUsesNotPortableClassRule #GRNotPortableCollectionsRule #GRUsesMethodAnnotationsRule #GRAnsiCharactersRule)
 		do: [ :each | self environment at: each ifPresent: [ :class | class enabled: false ] ].
 
-	#(#RBShouldntRaiseErrorRule #ReShouldntRaiseErrorRule #ReCollectionMessagesToExternalObjectRule #ReStringConcatenationRule #ReUsesAddRule #ReExcessiveMethodsRule #MCPStringConcatenationRule #MCPStreamWriteCascadeRule #ReLongMethodsRule ReCyclomaticComplexityRule) do: [ :each | self environment at: each ifPresent: [ :class | class enabled: false ] ].
+	#(#ReShouldntRaiseErrorRule #ReStringConcatenationRule #ReUsesAddRule #ReExcessiveMethodsRule #ReLongMethodsRule ReCyclomaticComplexityRule ReTempsReadBeforeWrittenRule) do: [ :each | self environment at: each ifPresent: [ :class | class enabled: false ] ].
 
 	ReRuleManager reset
 ]
