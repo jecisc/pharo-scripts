@@ -33,7 +33,8 @@ Work through these in order. Each one points to a section below.
 4. Tests: see [Tests](#tests).
 5. Nil and emptiness: see [Nil and emptiness](#nil-and-emptiness).
 6. Code rules: see [Code rules](#code-rules).
-7. Abstract methods: see [Abstract methods](#abstract-methods).
+7. Unused variables: see [Unused variables](#unused-variables).
+8. Abstract methods: see [Abstract methods](#abstract-methods).
 
 ## Protocols
 
@@ -108,11 +109,34 @@ Work through these in order. Each one points to a section below.
 
 ### Cleanup
 
-- Remove a temporary that is declared and never read. Warning: this can remove a variable kept on purpose, for example in a test.
+- Remove a temporary that is declared and never read. Warning: this can remove a variable kept on purpose, for example in a test. See [Unused variables](#unused-variables) for the rules on keeping one.
 - Remove an assignment that assigns a variable to itself.
 - Remove AST nodes that do nothing: a literal, block, global, temporary, instance variable, argument, or literal or dynamic array. Keep a node when an ancestor is a return, message, pragma, dynamic array, literal array or assignment. Warning: a literal may be used as a tag, where a pragma is better, and reading an instance variable can change behaviour when the slot has a read-time action.
 - Remove trailing spaces at line ends and the final period, only in methods whose code another check of the same batch updates. Never recompile a method for this alone. Warning: this can also strip spaces inside a string literal.
 
+
+## Unused variables
+
+Check the three kinds of variable of each class: instance variables, shared variables (class variables) and class-instance variables. Check the temporaries too, with the Cleanup rule above.
+
+- **Instance variable**: remove it when no method of its class, its subclasses or its traits reads or writes it, and no accessor of it is sent by any sender in the image.
+- **Shared variable**: remove it when no method of its class, its subclasses or its class side reads or writes it.
+- **Class-instance variable**: remove it when no class-side method of its class or its subclasses reads or writes it.
+- **Temporary**: remove it when it is declared and never read (see Cleanup).
+
+Keep a variable, and say so in the report, when it is used by:
+
+- a test, or a fixture kept on purpose for a test;
+- a mechanism that reads variables without a method reference: `instVarNamed:`, `instVarAt:`, a pragma such as `<FMProperty:>` or `<FMOne:>`, serialization (STON, Fuel, Epicea), a Spec or Announcer binding by name;
+- a subclass or an extension method in another package, which the search of the class alone does not see;
+- a variable read by a trait method that the class composes, such as a relation of a Famix entity: the trait is part of the class's behaviour, so the variable is in use even when the project's own code never sends its accessor;
+- a variable kept for a planned use, only when the user says so.
+
+Warnings:
+
+- Removing an instance variable changes the layout of the class. Check first that no persisted instances or other projects depend on it.
+- Check each candidate with a search of its name in the image, not only in its class, because the variable may be read through a trait or a subclass.
+- Remove one kind per commit, grouped by package, and propose the commit message with the rest of the batch.
 
 ## Abstract methods
 
