@@ -1,6 +1,6 @@
 ---
 name: pharo-project-cleaning
-description: Clean a Pharo project against a fixed checklist (class comments, protocols, package tags, tests, nil and emptiness checks, code rules), then propose the commits. Use when the user asks to clean, tidy, polish or check the code quality of a whole project or package set, not one branch's changes.
+description: Clean a Pharo project against a fixed checklist (class comments, package comments, protocols, package tags, tests, nil and emptiness checks, code rules), then propose the commits. Use when the user asks to clean, tidy, polish or check the code quality of a whole project or package set, not one branch's changes.
 ---
 
 # Pharo project cleaning
@@ -12,6 +12,7 @@ Count the violations of each check after you find them.
 - **Few violations** (up to about 20 in the task): propose one commit for the whole check.
 - **Many violations** (more than about 20): propose one commit per package, or per group of related classes, so each commit can be reviewed alone.
 - **Class comments** are one commit for the whole project, however many classes they cover: each one only adds a comment, so they are reviewed together.
+- **Package comments** are one commit for the whole project too, for the same reason.
 
 Plan the list of commits, then apply them one batch at a time (see Rules for working): after each batch, give its commit message, and wait for the user's OK before the next batch. Do not commit before that OK.
 
@@ -19,7 +20,7 @@ Plan the list of commits, then apply them one batch at a time (see Rules for wor
 
 - Work in the running image through the Pharo MCP. Edit with `method_compile` and `class_update`, not by hand in the Tonel files (see the project's AGENTS.md and pharo-image-sync).
 - Never commit or open a PR without the user's explicit OK, in that message.
-- Write every class comment with the pharo-class-comment skill, and every commit message with the clear-commit-messages skill.
+- Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill.
 - Format each method you change with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Do not reformat a method whose code did not update. A change of whitespace or of the final period alone is a reformat, not a code update: never recompile a method only for that. Moving a method to another protocol does not update its code either.
 - Work in batches, one commit at a time. Apply the changes of one commit only in the image, and propose its commit message. Wait for the user to validate it before you start the next batch. Never apply several big checks, or several commits of one check, before the user has validated the previous one.
 
@@ -28,13 +29,18 @@ Plan the list of commits, then apply them one batch at a time (see Rules for wor
 Work through these in order. Each one points to a section below.
 
 1. Class comments: write the missing ones with pharo-class-comment.
-2. Protocols: see [Protocols](#protocols).
-3. Package tags: see [Package tags](#package-tags).
-4. Tests: see [Tests](#tests).
-5. Nil and emptiness: see [Nil and emptiness](#nil-and-emptiness).
-6. Code rules: see [Code rules](#code-rules).
-7. Unused variables: see [Unused variables](#unused-variables).
-8. Abstract methods: see [Abstract methods](#abstract-methods).
+2. Package comments: see [Package comments](#package-comments).
+3. Protocols: see [Protocols](#protocols).
+4. Package tags: see [Package tags](#package-tags).
+5. Tests: see [Tests](#tests).
+6. Nil and emptiness: see [Nil and emptiness](#nil-and-emptiness).
+7. Code rules: see [Code rules](#code-rules).
+8. Unused variables: see [Unused variables](#unused-variables).
+9. Abstract methods: see [Abstract methods](#abstract-methods).
+
+## Package comments
+
+Every package of the project has a comment, test packages and baselines included. Find the missing ones and write them with the pharo-package-comment skill, which says where Pharo keeps them and what they hold.
 
 ## Protocols
 
@@ -54,7 +60,7 @@ Work through these in order. Each one points to a section below.
 ## Package tags
 
 - Every class belongs to a tag of its package, never to the package root.
-- Reuse an existing tag when one fits. Baselines are alone in their package and are exempt.
+- Reuse an existing tag when one fits. Baselines are alone in their package and are exempt. Manifests stay in the tag `Manifest` that Pharo gives them.
 
 ## Tests
 
