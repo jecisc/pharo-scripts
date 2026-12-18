@@ -87,7 +87,8 @@ PharoCommonSettings class >> disableSomeGTSpotterExtensions [
 	"World menu because it is too long with my scripts."
 
 	<script>
-	StWorldMenuProcessor enabled: false
+	"The class is StWorldMenuSource since Pharo 15 and StWorldMenuProcessor before."
+	((self environment classNamed: #StWorldMenuSource) ifNil: [ self environment classNamed: #StWorldMenuProcessor ]) ifNotNil: [ :source | source enabled: false ]
 ]
 
 { #category : 'class initialization' }
