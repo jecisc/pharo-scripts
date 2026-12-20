@@ -51,7 +51,7 @@ Add a fix before any commit on its branch: it is `committed` once the branch mov
 2. Fix the code in the image, with the pharo-coding rules and those of the project. Format the methods you change. Update the class comments.
 3. Run the tests of the project. Compare a failure with the same test without the fix (`fix hide`) before calling it old.
 4. If the fix adds a package, add it to the repository (`fix repository workingCopy addPackageNamed:`) and to the baseline.
-5. Write the commit message with the clear-commit-messages skill, and set it with `fix message:`.
+5. Load the clear-commit-messages skill. Write the commit message and set it with `fix message:`. Write the pull request description too, with its reproduction snippet when the fix is a bug or a missing feature, and set it with `fix pullRequestDescription:` (and `fix pullRequestTitle:` when the title is not the commit subject). Without it, the review window opens the pull request with the commit body as its description.
 6. Send `fix show` again to keep the code, then save the image. Until the user commits, the code exists in the image only.
 
 Fixes of different repositories can be loaded at the same time. Run the tests of each fix once with the others hidden, because the CI will not have them.
@@ -78,7 +78,7 @@ A headless image makes the windows tiny, so do this in an interactive one.
 ## Report
 
 - The name of the image, and how to use the window: select a fix, press "Check out the branch and open the commit window", correct the code if needed, commit. Corrections are kept when another fix is shown.
-- For each fix: the repository, the branch, the problem in one sentence, and the commit message in a code block.
+- For each fix: the repository, the branch, the problem in one sentence, the commit message in a code block, and the pull request title and description.
 - The branch each clone was on before, and that nothing is committed or pushed.
 - What was not checked, and the problems that were dropped.
 

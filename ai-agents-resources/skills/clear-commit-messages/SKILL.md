@@ -1,11 +1,13 @@
 ---
 name: clear-commit-messages
-description: Write commit messages, PR titles and PR descriptions in the user's own terse style, matching how they wrote before agents. Use whenever the user asks to write, rewrite or review a commit message, a commit, a PR title or a PR description.
+description: Write commit messages, PR titles and PR descriptions in the user's own terse style, matching how they wrote before agents. Use every time you write or propose a commit message, a PR title or a PR description, asked or not: in a reply, in a draft for the user to open, on a fix of the review window, or with gh. Also use when the user asks to rewrite or review one.
 ---
 
 # Commit and PR messages in the user's style
 
 The user's messages are short. Write the way they did before agents: a clear subject, a body only when it adds something, and no template.
+
+Load this skill before writing any of these texts, even a draft shown in a reply. A pull request description is a text of its own.
 
 ## Commit subject
 
@@ -35,11 +37,14 @@ Remove dead code
 ## Pull request
 
 - Title: same rule as the commit subject.
-- Description: a few plain sentences in first person when useful, for example "I propose to deprecate it" or "I'd like a review from @name". Name the related PRs as a plain list of links.
-- Add a `Next step:` line when there is follow-up work.
-- When the change fixes a bug or adds a missing feature, include a short snippet that reproduces the problem in the description, and say what happens before and after. The maintainers use it to check the change.
-  - Keep it minimal and complete, so that it runs as is in a Playground on the base branch. Run it without the change and with it before writing what it gives.
-  - Skip it when there is nothing to reproduce, such as for a refactoring, documentation or a change that only adds tests.
+- Description, written for the reviewer, in this order:
+  1. What was wrong or missing, in one or two plain sentences.
+  2. When the change fixes a bug or adds a missing feature: a short snippet that reproduces the problem, and what it gives before and after the change. This is required: the maintainers use it to check the change.
+     - Keep it minimal and complete, so that it runs as is in a Playground on the base branch. Run it without the change and with it before writing what it gives.
+     - Skip it only when there is nothing to reproduce, such as for a refactoring, documentation or a change that only adds tests.
+  3. What the change does, as bullets naming the classes or methods when there are several changes. Explain how it works only when it is not obvious from the diff.
+  4. The related PRs as a plain list of links, and a `Next step:` line when there is follow-up work.
+- Use the first person when useful, for example "I propose to deprecate it" or "I'd like a review from @name".
 - Use bullets for several changes. Use headings, tables or other code samples only for a large change that is hard to explain otherwise.
 - Do not use a fixed template.
 - Do not mention the tests you launched while doing the changes. The CI will run everything again.
@@ -63,3 +68,5 @@ Remove dead code
 - Does the body say something the subject does not, and that a reviewer needs? If not, remove it.
 - Is every bullet one line?
 - Is there any Claude attribution line? If so, remove it.
+- For a PR that fixes a bug or adds a missing feature: does the description have a snippet, run on the base branch, with what it gives before and after?
+- Is the PR description more than a copy of the commit body?
