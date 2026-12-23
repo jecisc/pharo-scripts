@@ -8,13 +8,14 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 1. `IndependentFix class>>#inRepositoryNamed:branch:message:` creates me and adds me to the review. My branch exists already and has no commit of its own.
 2. `IndependentFix>>#show` makes the image ready to write or correct my code.
 3. The user commits from `IndependentFixesPresenter`, and my state becomes `committed`.
-4. The user opens my pull request from `IndependentFixesPresenter`, which pushes my branch, and my state becomes `pull request open`.
+4. The user opens my pull request from `IndependentFixesPresenter`, which pushes my branch and adds my pictures, and my state becomes `pull request open`.
 5. `IndependentFix class>>#reset` ends the review.
 
 ## Implementation Notes
 
 - My uncommitted code lives in the image only. It is lost if the image is not saved, and if the branch is changed with Iceberg instead of `IndependentFix>>#show`.
 - I keep the packages that my change modifies or adds. A change that removes a whole package is not kept.
+- `gh`, the command line tool of GitHub, sends my pictures. It must be installed and logged in.
 
 ## Variables
 
@@ -25,6 +26,7 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 - **message** (`String`): the suggested commit message. Its first line is the subject.
 - **pullRequestTitle** (`String`): the suggested title of my pull request. Nil when it is the subject of the commit.
 - **pullRequestDescription** (`String`): the suggested description of my pull request. Nil when it is the rest of the commit message.
+- **pictures** (`Collection of FileReference`): the pictures that my description shows, all in the same directory. The description names them with a line such as `![After](./after.png)`. Empty when it shows none.
 - **pullRequestUrl** (`String`): the address of my pull request. Nil until it is opened from the review.
 - **startCommit** (`IceGitCommit`): the commit of my branch when the review started. My branch has been committed to when it left it.
 - **keptSnapshots** (`Dictionary of String to MCSnapshot`): the code of my modified packages, by package name, as it was when I was last shown or hidden.
@@ -46,7 +48,8 @@ Class {
 		'isLoaded',
 		'pullRequestTitle',
 		'pullRequestDescription',
-		'pullRequestUrl'
+		'pullRequestUrl',
+		'pictures'
 	],
 	#classInstVars : [
 		'fixes'
@@ -80,6 +83,26 @@ IndependentFix class >> reset [
 	"Forget the fixes. Hide the shown ones first to get the start code of their repositories back."
 
 	fixes := nil
+]
+
+{ #category : 'actions' }
+IndependentFix >> addPicturesToPullRequest [
+	"GitHub takes a picture only for a pull request that exists, and only from its command line tool. This tool writes the address of each picture in place of its name in the description. The user can have removed some from the description."
+
+	| shownPictures directory descriptionFile command result |
+	shownPictures := pictures select: [ :picture | pullRequestDescription includesSubstring: picture basename ].
+	shownPictures ifEmpty: [ ^ self ].
+	directory := shownPictures first parent.
+	descriptionFile := directory / 'pull-request-description.md'.
+	command := String streamContents: [ :stream |
+		           stream << 'cd "' << directory fullName << '" && gh pr edit ' << pullRequestUrl << ' --body-file ' << descriptionFile basename.
+		           shownPictures do: [ :picture | stream << ' --attach "./' << picture basename << '"' ].
+		           stream << ' 2>&1 && echo sent' ].
+	descriptionFile
+		ensureDelete;
+		writeStreamDo: [ :stream | stream << pullRequestDescription withUnixLineEndings ].
+	result := [ LibC resultOfCommand: command ] ensure: [ descriptionFile ensureDelete ].
+	(result trimRight endsWith: 'sent') ifFalse: [ self error: result ]
 ]
 
 { #category : 'accessing' }
@@ -135,7 +158,8 @@ IndependentFix >> initialize [
 
 	super initialize.
 	isLoaded := false.
-	keptSnapshots := Dictionary new
+	keptSnapshots := Dictionary new.
+	pictures := #(  )
 ]
 
 { #category : 'private' }
@@ -195,6 +219,18 @@ IndependentFix >> openPullRequest: aPullRequestDefinition [
 	pullRequestDescription := aPullRequestDefinition body.
 	self branch pushTo: aPullRequestDefinition headRemote.
 	pullRequestUrl := aPullRequestDefinition send at: 'html_url'
+]
+
+{ #category : 'accessing' }
+IndependentFix >> pictures [
+
+	^ pictures
+]
+
+{ #category : 'accessing' }
+IndependentFix >> pictures: aCollection [
+
+	pictures := aCollection
 ]
 
 { #category : 'accessing' }

@@ -78,6 +78,16 @@ IndependentFixTest >> newPullRequestThatDoes: aBlock [
 ]
 
 { #category : 'helpers' }
+IndependentFixTest >> openPullRequestOfFirstFixWithDescription: aDescription [
+
+	self addRemote.
+	self commitFirstFix.
+	firstFix openPullRequest: ((self newPullRequestThatDoes: [ { ('html_url' -> 'https://example.com/pull/1') } asDictionary ])
+		 body: aDescription;
+		 yourself)
+]
+
+{ #category : 'helpers' }
 IndependentFixTest >> packageName [
 
 	^ 'IndependentFix-Mock'
@@ -120,6 +130,39 @@ IndependentFixTest >> tearDown [
 		self addedPackageName } do: [ :name | PackageOrganizer default packageNamed: name ifPresent: [ :package | package removeFromSystem ] ].
 	IndependentFix instVarNamed: 'fixes' put: previousFixes.
 	super tearDown
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testAddPicturesToPullRequest [
+	"Only the pictures that the description names are sent, because the user can have removed some of them."
+
+	self openPullRequestOfFirstFixWithDescription: (String cr join: #( 'It was cut.' '![After](./after.png)' )).
+	firstFix pictures: {
+		(folder / 'before.png').
+		(folder / 'after.png') }.
+	self withGitHubScript: 'echo "$@" > arguments.txt; cat "$5" > description.txt' do: [ firstFix addPicturesToPullRequest ].
+	self assert: (folder / 'arguments.txt') contents trimRight equals: 'pr edit https://example.com/pull/1 --body-file pull-request-description.md --attach ./after.png'.
+	self assert: (folder / 'description.txt') contents equals: (String lf join: #( 'It was cut.' '![After](./after.png)' ))
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testAddPicturesToPullRequestTellsWhyItFails [
+
+	self openPullRequestOfFirstFixWithDescription: '![After](./after.png)'.
+	firstFix pictures: { (folder / 'after.png') }.
+	self withGitHubScript: 'echo "You are not logged in" >&2; exit 1' do: [
+		self
+			should: [ firstFix addPicturesToPullRequest ]
+			raise: Error
+			whoseDescriptionIncludes: 'You are not logged in'
+			description: 'The message of the tool is lost' ]
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testAddPicturesToPullRequestWithoutPicture [
+
+	self openPullRequestOfFirstFixWithDescription: 'It was cut.'.
+	self withGitHubScript: 'exit 1' do: [ firstFix addPicturesToPullRequest ]
 ]
 
 { #category : 'tests' }
@@ -259,4 +302,20 @@ IndependentFixTest >> testShowRefusesChangesThatBelongToNoFix [
 	self mock compile: 'unrelated ^ 1'.
 	self should: [ firstFix show ] raise: Error.
 	self assert: (self mock includesSelector: #unrelated)
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> withGitHubScript: aString do: aBlock [
+	"Give the name of the command line tool of GitHub to a script, so that nothing goes out of the machine."
+
+	| script |
+	script := folder / 'gh'.
+	script writeStreamDo: [ :stream |
+		stream
+			<< '#!/bin/sh';
+			lf;
+			<< aString;
+			lf ].
+	LibC runCommand: 'chmod +x "' , script fullName , '"'.
+	OSEnvironment current setEnv: 'PATH' value: folder fullName , ':' , (OSEnvironment current at: 'PATH') during: aBlock
 ]

@@ -1,5 +1,5 @@
 "
-I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one, and open a pull request for each. For the selected fix, my first button checks out its branch, loads its code and opens the commit window of Iceberg with the suggested message. Once it is committed, my second button opens the pull request window of Iceberg with the suggested title and description.
+I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one, and open a pull request for each. For the selected fix, my first button checks out its branch, loads its code and opens the commit window of Iceberg with the suggested message. Once it is committed, my second button opens the pull request window of Iceberg with the suggested title and description. The pictures of this description are added once the pull request is open.
 
 Only one commit window is open at a time, because such a window commits on the branch that is checked out when the user presses its button.
 
@@ -50,12 +50,18 @@ IndependentFixesPresenter >> defaultLayout [
 ]
 
 { #category : 'private' }
-IndependentFixesPresenter >> informPullRequestFailure: aString [
+IndependentFixesPresenter >> informFailure: aString titled: aTitle [
 
 	self application newInform
-		title: 'The pull request is not open';
+		title: aTitle;
 		message: aString;
 		openModal
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> informPullRequestFailure: aString [
+
+	self informFailure: aString titled: 'The pull request is not open'
 ]
 
 { #category : 'initialization' }
@@ -134,6 +140,7 @@ IndependentFixesPresenter >> openPullRequest: aPullRequestDefinition of: aFix [
 		on: IceError
 		do: [ :error | ^ self informPullRequestFailure: error description ].
 	self refreshStates.
+	[ aFix addPicturesToPullRequest ] on: Error do: [ :error | self informFailure: error messageText titled: 'The pull request is open without its pictures' ].
 	WebBrowser openOn: aFix pullRequestUrl
 ]
 
