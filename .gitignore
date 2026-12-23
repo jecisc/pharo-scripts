@@ -26,3 +26,4 @@ SettingRessources/ShoutTelemetry/
 **/venv/
 **/__pycache__/
 **/*.pyc
+DrawingReviewer-data/
