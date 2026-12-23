@@ -42,8 +42,11 @@ IndependentFixesPresenter >> defaultLayout [
 
 	^ SpBoxLayout newTopToBottom
 		  spacing: 5;
-		  add: fixesTable;
-		  add: messageText height: 130;
+		  add: (SpPanedLayout newTopToBottom
+				   positionOfSlider: 65 percent;
+				   add: fixesTable;
+				   add: messageText;
+				   yourself);
 		  add: showButton expand: false;
 		  add: pullRequestButton expand: false;
 		  yourself
@@ -204,7 +207,7 @@ IndependentFixesPresenter >> writePullRequestOfSelectedFix [
 	"Nothing is pushed until the user confirms the window."
 
 	(self newPullRequestPresenterFor: fixesTable selectedItem) asModalWindow
-		initialExtent: 900 @ 380;
+		initialExtent: 900 @ 700;
 		centeredRelativeTo: self window;
 		open
 ]
