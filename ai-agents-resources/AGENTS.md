@@ -54,7 +54,7 @@
 - Put `setUp` and `tearDown` in the `running` protocol. `setUp` starts with `super setUp` when possible, and `tearDown` ends with `super tearDown`
 
 ## Time and tokens
-- Use a new agent with a short and precise brief for each piece of work, instead of sending the same one back to work for hours. Use at most five agents at a time, unless I ask for more
+- Before launching an agent or a workflow, or sending an agent back to work, invoke the `work-with-agents` skill
 - While working, run the tests of the classes you change. Run all the tests once before a commit
 - Keep the output of commands short: ask for what you need, not for whole files
 - The tool calls of one message run one after the other. For work in parallel, use one script in the background
