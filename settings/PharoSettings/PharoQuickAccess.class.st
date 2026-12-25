@@ -11,9 +11,6 @@ Class {
 	#classVars : [
 		'UniqueInstance'
 	],
-	#classInstVars : [
-		'directoriesMap'
-	],
 	#category : 'PharoSettings',
 	#package : 'PharoSettings'
 }
@@ -169,8 +166,8 @@ PharoQuickAccess class >> methodsIn: aProtocol [
 { #category : 'world menu' }
 PharoQuickAccess class >> recursivelyCreateCommandForRepositoriesFrom: aFolder action: action prefix: aString on: aBuilder [
 
-	((self subDirectoriesOf: aFolder) sort: [ :a | a basename asLowercase ] ascending) do: [ :dir |
-		((self subDirectoriesOf: dir) anySatisfy: [ :e | e basename = '.git' ])
+	(aFolder directories sort: [ :a | a basename asLowercase ] ascending) do: [ :dir |
+		(self isRepository: dir)
 			ifTrue: [
 				(aBuilder item: (aString , dir basename) asSymbol)
 					action: [ self executeBlock: [ action cull: dir ] ];
@@ -189,15 +186,8 @@ PharoQuickAccess class >> recursivelyCreateCommandForRepositoriesFrom: aFolder a
 
 { #category : 'instance creation' }
 PharoQuickAccess class >> resetMenubar [
-	"Invalidate cache to speedup menu creation"
-	directoriesMap := nil.
-	MenubarMorph reset
-]
 
-{ #category : 'accessing' }
-PharoQuickAccess class >> subDirectoriesOf: aDirectory [
-	directoriesMap ifNil: [ directoriesMap := Dictionary new ].
-	^ directoriesMap at: aDirectory ifAbsentPut: [ aDirectory directories ]
+	MenubarMorph reset
 ]
 
 { #category : 'world menu' }

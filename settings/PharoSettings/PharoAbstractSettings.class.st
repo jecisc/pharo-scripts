@@ -22,6 +22,13 @@ PharoAbstractSettings class >> inform: aString [
 ]
 
 { #category : 'helpers' }
+PharoAbstractSettings class >> isRepository: aDirectory [
+	"The .git of a worktree is a file and not a directory"
+
+	^ (aDirectory / '.git') exists
+]
+
+{ #category : 'helpers' }
 PharoAbstractSettings class >> projectCache [
 	^ self resourcesFolder / 'ProjectCache'
 ]
