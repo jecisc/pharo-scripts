@@ -76,6 +76,7 @@ A new piece of work gets a new agent with a new brief. Send a message to an exis
 
 ## 7. In Pharo
 
+- Tell the agent in its brief to load the `pharo-recipes` skill: it has the scripts for the points below.
 - Each agent has its own image and its own clone. Two agents never write in the same one, nor in those of the user.
 - An image made from another one keeps repositories that point to the clone of the user: the agent forgets them first, then registers its own clone.
 - When a class moves to another package, load the code twice and check that the class is there.
