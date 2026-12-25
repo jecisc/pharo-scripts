@@ -21,7 +21,7 @@
 ## Pharo
 
 ### Pharo specificities
-- If a pharo mcp is connected check /Users/cyril/Library/Preferences/pharo/GitRepositories/Evref-BL/MCP/templates. If this folder exists, read the files inside. In case of contradiction the priority is: AGENTS.md of the project > ~/.opencode/AGENTS.md > MCP/AGENTS.md
+- If a pharo mcp is connected check /Users/cyril/Library/Preferences/pharo/GitRepositories/Evref-BL/MCP/templates. If this folder exists, read the files inside. In case of contradiction the priority is: AGENTS.md of the project > this file > /Users/cyril/Library/Preferences/pharo/GitRepositories/Evref-BL/MCP/templates/pharo.AGENTS.md
 - Pharo usually compiles code in memory, but it persist the code on disk when commiting in files that are using the Tonel format. Since those files are generated, the structure is really standard. Make sure to follow this structure. Methods should be first the class side methods, then the instance side one. For both they are ordered alphabetically
 - Tonel method bodies require the bracket style: `selector [ body ]`. Conversely, when saving methods directly in the image (e.g. via the MCP), compile them WITHOUT brackets, since Pharo stores the method source bracket-less
 - In Pharo, `Symbol` answers `true` to `#isString` (Symbol is not a String subclass but overrides `isString`), so checks like `aFlagArgument isString` also match symbols
@@ -29,7 +29,7 @@
 - In Pharo indexes starts at 1 and not 0 by standard
 - If you need to check the code of dependencies on the project, if there is a MCP active and the code in the image, it would be better to check in the image instead of asking me permissions to check all the clones on my computer
 - If a MCP is connected, except if I tell you otherwise, only update the Pharo code and not the Tonel files on disk. The tonel files are overriten when we commit from Pharo so it is useless to sync them. Pharo will do it when I save my changes
-- Traits copy their methods and slots into each using class's method dictionary, so implementor/sender searches of a trait-provided selector return one near-identical copy per user. Before reading or editing a method that appears on many classes, check its origin: `(SomeUser >> #selector) origin`. If it answers a `*Trait`, that trait is the single canonical definition — read/edit only that one method (via `pharo_method_get` on the trait, or the trait's `Foo.extension.st` file), and use `includeSource: false` for broad searches. Note a trait's methods may themselves be extension methods (protocol `*Package-Name`) in a different package than the trait definition (e.g. `FASTTCanBeLocalDeclaration` is defined in `FAST-Core-Model`, but its `localDeclaration`/`localUses` live in `FAST-Core-Tools/FASTTCanBeLocalDeclaration.extension.st`).
+- Traits copy their methods and slots into each using class's method dictionary, so implementor/sender searches of a trait-provided selector return one near-identical copy per user. Before reading or editing a method that appears on many classes, check its origin: `(SomeUser >> #selector) origin`. If it answers a `*Trait`, that trait is the single canonical definition — read/edit only that one method (via `method_get` on the trait, or the trait's `Foo.extension.st` file), and use `includeSource: false` for broad searches. Note a trait's methods may themselves be extension methods (protocol `*Package-Name`) in a different package than the trait definition (e.g. `FASTTCanBeLocalDeclaration` is defined in `FAST-Core-Model`, but its `localDeclaration`/`localUses` live in `FAST-Core-Tools/FASTTCanBeLocalDeclaration.extension.st`).
 - assertCollection:hasSameElements: ignores multiplicity in current images (#(a a) vs #(a) passes). Add an explicit size assertion to catch duplicates
 
 ### Coding rules
@@ -53,14 +53,20 @@
 - When comparing if a collection is empty or not, favor #assertEmpty: and #denyEmpty:
 - Put `setUp` and `tearDown` in the `running` protocol. `setUp` starts with `super setUp` when possible, and `tearDown` ends with `super tearDown`
 
+## Time and tokens
+- Use a new agent with a short and precise brief for each piece of work, instead of sending the same one back to work for hours. Use at most five agents at a time, unless I ask for more
+- While working, run the tests of the classes you change. Run all the tests once before a commit
+- Keep the output of commands short: ask for what you need, not for whole files
+- The tool calls of one message run one after the other. For work in parallel, use one script in the background
+
 ## Don't
 - Don't use emoji if it does not bring value
 - Avoid premature abstractions
 
 ## Backlogs (all agents, all sessions)
 
-Everything about the backlogs (what to log, the entry format, IDs, archiving, and what to read at the start of a session) is in `backlog/README.md`. Read it before starting work that touches the Pharo ecosystem, and before logging any finding.
+Everything about the backlogs (what to log, the entry format, IDs, archiving, and what to read at the start of a session) is in `/Users/cyril/Library/Preferences/pharo/ai-agents-resources/backlog/README.md`. Read it before starting work that touches the Pharo ecosystem, and before logging any finding.
 
 ## Keep setup.sh up to date
 
-`setup.sh` (under `ai-agents-resources/`) rebuilds this setup on a new machine. When you add or change a skill, plugin, marketplace entry, tool dependency, or Claude/opencode config, update `setup.sh` (and the templates in `claude/templates/` or `opencode/`) in the same change. Never put secrets in templates. Use `REPLACE_WITH_YOUR_KEY` placeholders.
+`/Users/cyril/Library/Preferences/pharo/ai-agents-resources/setup.sh` rebuilds this setup on a new machine. When you add or change a skill, plugin, marketplace entry, tool dependency, or Claude/opencode config, update `setup.sh` (and the templates in `claude/templates/` or `opencode/`, beside it) in the same change. Never put secrets in templates. Use `REPLACE_WITH_YOUR_KEY` placeholders.

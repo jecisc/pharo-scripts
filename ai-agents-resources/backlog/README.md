@@ -1,6 +1,6 @@
 # Backlogs
 
-Two cross-session lists. Both live here and are read by every agent session (Claude Code and opencode) through `AGENTS.md`, which points to this file.
+The paths and commands of this page start from `/Users/cyril/Library/Preferences/pharo/ai-agents-resources`. Two cross-session lists. Both live here and are read by every agent session (Claude Code and opencode) through `AGENTS.md`, which points to this file.
 
 | File | Owner | Purpose |
 |---|---|---|
