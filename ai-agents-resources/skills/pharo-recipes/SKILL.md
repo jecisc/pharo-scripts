@@ -37,6 +37,7 @@ The tool calls of one message run one after the other, also for different images
 - An evaluation of more than 50 seconds can lose its answer. Fork it, and write a file.
 - Tests of windows belong to the tool `test_run`. In the background, some fail for no reason, and an error in a layout stops an image without a screen.
 - Save the image after each success. A process that you forked can stop an image without a screen when it fails.
+- Change a window of Bloc, and draw it, in its own loop: `space enqueueTask: (BlTaskAction new action: [ ... ])`, then `space requestPulse`. From another process, words are missing in the picture and errors come at random. Your actions on the window are concerned, not only the picture.
 - `openModal` and `alert:` wait until somebody closes the window. Open them in another process.
 - Compile with cr, never with lf: `withInternalLineEndings`.
 - `Error` does not catch `UnrecognizedImageFormatError`. Add it when you read a picture.
