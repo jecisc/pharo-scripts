@@ -1,11 +1,11 @@
 ---
 name: multiple-independent-fixes-process
-description: Work through a list of independent improvements or fixes in Pharo projects, one branch per fix, then open a window in a Pharo image where the user reviews and commits each one. Use when the user gives or agrees on several unrelated changes to make, in one or several repositories, and wants to review them separately or make one PR per change.
+description: Work through a list of independent improvements or fixes in Pharo projects, one branch per fix, then open a window in a Pharo image where the user reviews and commits each one. Use for any Pharo change the user reviews before committing: one change or several unrelated ones, in one or several repositories.
 ---
 
 # Multiple independent fixes
 
-The result is one Pharo image open on the user's screen, holding every fix, with the window `IndependentFixesPresenter` listing them. For each fix there is an empty branch in the user's local clone and a suggested commit message. The user reviews, corrects and commits each fix from that window. You never commit, push or open a pull request in this process, unless the user asks for it in their message.
+The result is one Pharo image open on the user's screen, holding every fix, with the window `IndependentFixesPresenter` listing them. For each fix there is an empty branch in the user's local clone and its commit message, set in the window. The user reviews, corrects and commits each fix from that window. You never commit, push or open a pull request in this process, unless the user asks for it in their message.
 
 ## The tool
 
@@ -78,7 +78,7 @@ A headless image makes the windows tiny, so do this in an interactive one.
 ## Report
 
 - The name of the image, and how to use the window: select a fix, press "Check out the branch and open the commit window", correct the code if needed, commit. Corrections are kept when another fix is shown.
-- For each fix: the repository, the branch, the problem in one sentence, the commit message in a code block, and the pull request title and description.
+- For each fix: the repository, the branch, and the problem in one sentence. The commit message and the pull request title and description are in the window: do not repeat them here.
 - The branch each clone was on before, and that nothing is committed or pushed.
 - What was not checked, and the problems that were dropped.
 

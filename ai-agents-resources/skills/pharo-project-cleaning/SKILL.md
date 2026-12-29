@@ -14,7 +14,7 @@ Count the violations of each check after you find them.
 - **Class comments** are one commit for the whole project, however many classes they cover: each one only adds a comment, so they are reviewed together.
 - **Package comments** are one commit for the whole project too, for the same reason.
 
-Plan the list of commits, then apply them one batch at a time (see Rules for working): after each batch, give its commit message, and wait for the user's OK before the next batch. Do not commit before that OK.
+Plan the list of commits, then apply them one batch at a time (see Rules for working): after each batch, set its commit message in the review window (multiple-independent-fixes-process), and wait for the user's OK before the next batch. Do not commit before that OK.
 
 ## Rules for working
 
@@ -22,7 +22,7 @@ Plan the list of commits, then apply them one batch at a time (see Rules for wor
 - Never commit or open a PR without the user's explicit OK, in that message.
 - Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill.
 - Format each method you change with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Do not reformat a method whose code did not update. A change of whitespace or of the final period alone is a reformat, not a code update: never recompile a method only for that. Moving a method to another protocol does not update its code either.
-- Work in batches, one commit at a time. Apply the changes of one commit only in the image, and propose its commit message. Wait for the user to validate it before you start the next batch. Never apply several big checks, or several commits of one check, before the user has validated the previous one.
+- Work in batches, one commit at a time. Apply the changes of one commit only in the image, and set its commit message in the review window. Wait for the user to validate it before you start the next batch. Never apply several big checks, or several commits of one check, before the user has validated the previous one.
 
 ## Checklist
 
@@ -142,7 +142,7 @@ Warnings:
 
 - Removing an instance variable changes the layout of the class. Check first that no persisted instances or other projects depend on it.
 - Check each candidate with a search of its name in the image, not only in its class, because the variable may be read through a trait or a subclass.
-- Remove one kind per commit, grouped by package, and propose the commit message with the rest of the batch.
+- Remove one kind per commit, grouped by package, and set its commit message in the review window with the rest of the batch.
 
 ## Abstract methods
 
