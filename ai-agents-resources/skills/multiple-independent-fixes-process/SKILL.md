@@ -97,7 +97,7 @@ When the base branch moved and the fix has no commit made, `fix updateBaseTo: (f
 - `fix isCommitted` is false for all, and the clones are clean for `git status`.
 - `fix show` was sent last to each fix, so that the review starts at its first commit (`fix progress` is 1/6).
 
-Test committing only on copies of the clones, in a disposable copy of the image. Point its repositories to the copies first.
+Test committing only on copies of the clones, in a copy of the image made with `run-in-copy.sh` (skill pharo-recipes), which works while the image runs. Save the image before, and point the repositories of the copy to the copies of the clones first.
 
 ## 6. Open the review
 

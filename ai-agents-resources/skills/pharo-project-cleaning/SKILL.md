@@ -11,7 +11,7 @@ Count the violations of each check after you find them.
 
 - **Few violations** (up to about 20 in the task): propose one commit for the whole check.
 - **Many violations** (more than about 20): propose one commit per package, or per group of related classes, so each commit can be reviewed alone.
-- **Class comments** are one commit for the whole project, however many classes they cover: each one only adds a comment, so they are reviewed together.
+- **Class comments** are one commit for the whole project, however many classes they cover: each one only changes a comment, so they are reviewed together.
 - **Package comments** are one commit for the whole project too, for the same reason.
 
 Plan the list of commits, then prepare them all, in order, as the commits of one fix on one branch (multiple-independent-fixes-process, section "Several commits in a fix"). The user reviews and commits them one after the other in the review window, which shows the progress, such as 4/6. Use a second branch only for changes that need a pull request of their own.
@@ -22,14 +22,14 @@ Plan the list of commits, then prepare them all, in order, as the commits of one
 - Never commit or open a PR without the user's explicit OK, in that message.
 - Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill.
 - Format each method you change by hand with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Chanel formats the methods it rewrites. Do not reformat a method whose code did not update. A change of whitespace or of the final period alone is a reformat, not a code update: never recompile a method only for that. Moving a method to another protocol does not update its code either.
-- Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, the tests, `fix keepChanges`, then save the image. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
+- Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, the tests, `fix keepChanges`, then save the image. If a batch changed nothing, keep its empty commit for the next batch, with the new subject: `fix commits last message: 'Subject'`. Do not run a batch before adding its commit: `addCommit:` puts the code already written in the commit before. If the last batch changed nothing, remove its empty commit: `fix showCommit:` the commit before it, then `fix commits removeLast`. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
 - When the user requests a change in a commit, correct this commit (section "Requested changes" of multiple-independent-fixes-process): the commits after it follow.
 
 ## Checklist
 
 Work through these in order. Each one is a batch.
 
-1. Class comments: write the missing ones with pharo-class-comment.
+1. Class comments: write the missing ones and update the outdated ones with pharo-class-comment. `ChanelManualChecks` lists only the missing ones: read the other comments against the code of their class. A comment is outdated when it contradicts the code, names a class, method or variable that no longer exists, or has a list of variables that misses one. Correct only what is outdated and keep the rest of the text: a comment that is right but in another style stays as it is.
 2. Package comments: see [Package comments](#package-comments).
 3. Protocols: Chanel, group `protocols`, then [Protocols](#protocols).
 4. Package tags: see [Package tags](#package-tags).
@@ -69,7 +69,7 @@ packages := (PackageOrganizer default packages select: [ :package | package name
 (ChanelManualChecks on: packages) contents
 ```
 
-Each line gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, package tags, unused variables and abstract methods. A check without a line has no violation.
+Each line gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, package tags, unused variables and abstract methods. A check without a line has no violation, but the outdated class comments are not listed.
 
 ### Run a group
 
@@ -118,6 +118,7 @@ Every package of the project has a comment, test packages included, except the b
 The group `protocols` moves `initialize`, `reset`, the tests and the old protocol names, classifies the unclassified methods, and moves the overrides of methods of the project. Then do these with its report:
 
 - **Classified methods**: the system guesses. Correct the protocols that do not fit.
+- **Methods already in a wrong protocol**: Chanel does not look at them. Read the list of the methods by protocol, and move only the clear cases: a class-side method that answers a new instance goes to `instance creation`, and one there that creates nothing leaves it; a method that answers a boolean without changing anything goes to `testing`; a helper of a test class goes from `tests` to `helpers`. An override follows the method it overrides instead. When the protocol is only debatable, or is one that the project chose for its domain, leave the method.
 - **Overrides moved**: each line gives the overridden method, its protocol and the old protocols of its overrides. When the old protocol was the right one, such as `hasChanges [accessing] <- testing`, the superclass is wrong: correct its protocol and run the group again.
 - **Overrides of methods outside of the packages**: the report names the class and the protocol of each override. An override takes the protocol of the method it overrides, so move them. Leave one when the project already has a protocol that fits better.
 - **`initialization`**: when the overridden method is in `initialization` but the override only adds a setting of its own, without a call to `super`, put it back in its old protocol.
@@ -199,3 +200,7 @@ Change neither Chanel nor this skill before the user chooses. If there is nothin
 ## Report
 
 For each check, say how many violations were found and fixed, what was left on purpose (with the reason), and which checks had no violations. For Chanel, give the number of changes of each group and the changes you put back. Say what was not verified, such as the tests of a package that could not run.
+
+List the class comments you updated, with what was outdated in each.
+
+Some packages of the repository can be missing from the image, such as the ones for older versions of Pharo. Do not clean them. List them with the reason they do not load, and ask the user what to do with them.
