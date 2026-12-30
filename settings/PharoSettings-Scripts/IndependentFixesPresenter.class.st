@@ -1,18 +1,25 @@
 "
-I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one, and open a pull request for each. For the selected fix, my first button checks out its branch, loads its code and opens the commit window of Iceberg with the suggested message. Once it is committed, my second button opens the pull request window of Iceberg with the suggested title and description. The pictures of this description are added once the pull request is open.
+I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one, and open a pull request for each. For the selected fix, my first button checks out its branch, loads its commit to review and opens the commit window of Iceberg with the suggested message. When the user makes this commit, the next one of the fix opens by itself, unless the user requested a change. Once all are made, my last button opens the pull request window of Iceberg with the suggested title and description. The pictures of this description are added once the pull request is open.
 
 Only one commit window is open at a time, because such a window commits on the branch that is checked out when the user presses its button.
 
 Nothing is pushed until the user confirms the pull request window.
 
+## Implementation Notes
+
+- The notes stay visible when they are empty, because the text widget of Morphic does not get its height back after it was hidden.
+- The table has a copy of the fixes, because they can be removed while I am open. I read them again when my window gets the focus.
+
 ## Variables
 
 ### Instance variables
 
-- **fixesTable** (`SpTablePresenter`): the fixes, with their repository, branch, commit subject and state.
-- **messageText** (`SpTextPresenter`): the commit message of the selected fix.
+- **fixesTable** (`SpTablePresenter`): the fixes, with their repository, branch, progress such as 4/6, commit subject and state.
+- **messageText** (`SpTextPresenter`): the message of the commit to review.
+- **notesText** (`SpTextPresenter`): the notes of the fix, its change requests and the corrections that the commit overwrites.
 - **showButton** (`SpButtonPresenter`): shows the selected fix.
-- **pullRequestButton** (`SpButtonPresenter`): opens the pull request of the selected fix. Only enabled when the fix is committed and has no pull request.
+- **changeRequestButton** (`SpButtonPresenter`): asks what to change in the commit to review.
+- **pullRequestButton** (`SpButtonPresenter`): opens the pull request of the selected fix. Only enabled when all its commits are made and it has no pull request.
 - **commitBrowser** (`IceTipCommitBrowser`): the commit window of the last fix shown, nil once it is closed.
 "
 Class {
@@ -21,9 +28,11 @@ Class {
 	#instVars : [
 		'fixesTable',
 		'messageText',
+		'notesText',
 		'showButton',
-		'commitBrowser',
-		'pullRequestButton'
+		'changeRequestButton',
+		'pullRequestButton',
+		'commitBrowser'
 	],
 	#category : 'PharoSettings-Scripts-FixesReview',
 	#package : 'PharoSettings-Scripts',
@@ -37,19 +46,46 @@ IndependentFixesPresenter class >> open [
 	^ self new open
 ]
 
+{ #category : 'private' }
+IndependentFixesPresenter >> closeCommitBrowser [
+	"The variable is emptied first, because closing the window after a commit shows the next commit."
+
+	| browser |
+	browser := commitBrowser.
+	commitBrowser := nil.
+	browser ifNotNil: [ browser withWindowDo: [ :window | window close ] ]
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> commitBrowserClosedOn: aFix [
+	"Iceberg closes the window when nothing is left to commit, before it pushes or saves the image as the user can ask. The next commit waits for the end of this."
+
+	commitBrowser := nil.
+	self refreshFixes.
+	aFix isReadyForNextCommit ifTrue: [ self application defer: [ self showFix: aFix ] ]
+]
+
 { #category : 'layout' }
 IndependentFixesPresenter >> defaultLayout [
 
 	^ SpBoxLayout newTopToBottom
 		  spacing: 5;
 		  add: (SpPanedLayout newTopToBottom
-				   positionOfSlider: 65 percent;
+				   positionOfSlider: 55 percent;
 				   add: fixesTable;
 				   add: messageText;
 				   yourself);
+		  add: notesText withConstraints: [ :constraints | constraints height: 90 ];
 		  add: showButton expand: false;
+		  add: changeRequestButton expand: false;
 		  add: pullRequestButton expand: false;
 		  yourself
+]
+
+{ #category : 'accessing' }
+IndependentFixesPresenter >> fixesTable [
+
+	^ fixesTable
 ]
 
 { #category : 'private' }
@@ -72,44 +108,54 @@ IndependentFixesPresenter >> initializePresenters [
 
 	fixesTable := self newTable
 		              addColumn: ((SpStringTableColumn title: 'Project' evaluated: [ :fix | fix repository name ])
-			               width: 90;
-			               yourself);
+				               width: 90;
+				               yourself);
 		              addColumn: ((SpStringTableColumn title: 'Branch' evaluated: #branchName)
-			               width: 210;
-			               yourself);
+				               width: 180;
+				               yourself);
+		              addColumn: ((SpStringTableColumn title: 'Commit' evaluated: #progress)
+				               width: 60;
+				               yourself);
 		              addColumn: (SpStringTableColumn title: 'Commit subject' evaluated: #title);
 		              addColumn: ((SpStringTableColumn title: 'State' evaluated: #state)
-			               width: 120;
-			               yourself);
-		              items: IndependentFix fixes;
+				               width: 120;
+				               yourself);
 		              yourself.
 	messageText := self newText
 		               beNotEditable;
 		               yourself.
+	notesText := self newText
+		             beNotEditable;
+		             placeholder: 'No note on this fix';
+		             yourself.
 	showButton := self newButton
 		              label: 'Check out the branch and open the commit window';
 		              action: [ self showSelectedFix ];
-		              enabled: false;
 		              yourself.
+	changeRequestButton := self newButton
+		                       label: 'Request a change';
+		                       help: 'Write what to change in this commit. The next commit is not shown until the request is handled. An empty text removes the request.';
+		                       action: [ self writeChangeRequest ];
+		                       yourself.
 	pullRequestButton := self newButton
 		                     label: 'Write and open the pull request';
-		                     help: 'Commit the fix first. You can correct the title and the description before anything is pushed.';
+		                     help: 'Commit all the commits of the fix first. You can correct the title and the description before anything is pushed.';
 		                     action: [ self writePullRequestOfSelectedFix ];
-		                     enabled: false;
 		                     yourself.
-	fixesTable
-		whenSelectedItemChangedDo: [ :fix | self selectedFixChangedTo: fix ];
-		selectIndex: 1
+	fixesTable whenSelectedItemChangedDo: [ :fix | self selectedFixChangedTo: fix ].
+	self refreshFixes
 ]
 
 { #category : 'initialization' }
 IndependentFixesPresenter >> initializeWindow: aWindowPresenter [
+	"The fixes can be changed from outside while the window is open, so they are read again when the user comes back to it."
 
 	super initializeWindow: aWindowPresenter.
 	aWindowPresenter
 		title: 'Fixes to review';
-		initialExtent: 590 @ 450;
-		initialPosition: 15 @ 60
+		initialExtent: 650 @ 560;
+		initialPosition: 15 @ 60;
+		whenFocusReceivedDo: [ self refreshFixes ]
 ]
 
 { #category : 'accessing' }
@@ -135,15 +181,52 @@ IndependentFixesPresenter >> newPullRequestPresenterFor: aFix [
 	^ presenter
 ]
 
+{ #category : 'private' }
+IndependentFixesPresenter >> notesOf: aFix [
+	"All that the user must know before acting on the fix."
+
+	| commit |
+	commit := aFix commitToReview.
+	^ String cr join: (Array streamContents: [ :stream |
+				   aFix notes ifNotEmpty: [ :notes | stream nextPut: notes ].
+				   (aFix commits select: [ :aCommit | aCommit hasChangeRequest ]) do: [ :aCommit | stream nextPut: 'Change requested in "' , aCommit title , '": ' , aCommit changeRequest ].
+				   commit conflicts ifNotEmpty: [ :conflicts | stream nextPut: 'This commit overwrites what was corrected before it. Check: ' , (', ' join: conflicts sorted) ] ])
+]
+
+{ #category : 'accessing' }
+IndependentFixesPresenter >> notesText [
+
+	^ notesText
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> openCommitBrowserOn: aFix [
+
+	| browser |
+	browser := IceTipCommitBrowser onRepository: aFix repository.
+	browser commentPanel commentText text: aFix message.
+	commitBrowser := browser.
+	browser asWindow
+		initialExtent: 1300 @ 850;
+		initialPosition: 680 @ 60;
+		whenClosedDo: [ commitBrowser == browser ifTrue: [ self commitBrowserClosedOn: aFix ] ];
+		open
+]
+
 { #category : 'actions' }
 IndependentFixesPresenter >> openPullRequest: aPullRequestDefinition of: aFix [
 	"The useful part of an error of GitHub is in its body, for example that the branch already has a pull request."
 
-	[ [ aFix openPullRequest: aPullRequestDefinition ] on: IceGitHubError do: [ :error | ^ self informPullRequestFailure: error messageText , String cr , error messageBody ] ]
+	[
+		[ aFix openPullRequest: aPullRequestDefinition ]
+			on: IceGitHubError
+			do: [ :error | ^ self informPullRequestFailure: error messageText , String cr , error messageBody ] ]
 		on: IceError
 		do: [ :error | ^ self informPullRequestFailure: error description ].
-	self refreshStates.
-	[ aFix addPicturesToPullRequest ] on: Error do: [ :error | self informFailure: error messageText titled: 'The pull request is open without its pictures' ].
+	self refreshFixes.
+	[ aFix addPicturesToPullRequest ]
+		on: Error
+		do: [ :error | self informFailure: error messageText titled: 'The pull request is open without its pictures' ].
 	WebBrowser openOn: aFix pullRequestUrl
 ]
 
@@ -153,19 +236,46 @@ IndependentFixesPresenter >> pullRequestButton [
 	^ pullRequestButton
 ]
 
-{ #category : 'private' }
-IndependentFixesPresenter >> refreshStates [
+{ #category : 'actions' }
+IndependentFixesPresenter >> refreshFixes [
+	"The table has its own list, because the fixes of the review can be removed while it is open. The first fix not committed is selected when the selected one is gone."
 
-	fixesTable refresh.
-	self updatePullRequestButton
+	| selectedFix |
+	selectedFix := fixesTable selectedItem.
+	fixesTable items: IndependentFix fixes copy.
+	(fixesTable items includes: selectedFix) ifFalse: [
+			selectedFix := fixesTable items
+				               detect: [ :fix | fix isCommitted not ]
+				               ifNone: [
+						               fixesTable items
+							               ifEmpty: [ nil ]
+							               ifNotEmpty: #first ] ].
+	selectedFix ifNotNil: [ fixesTable selectItem: selectedFix ].
+	self selectedFixChangedTo: selectedFix
+]
+
+{ #category : 'actions' }
+IndependentFixesPresenter >> requestChange: aString [
+	"An empty text removes the request."
+
+	| request |
+	request := aString trim.
+	fixesTable selectedItem commitToReview changeRequest: (request ifEmpty: [ nil ]).
+	self refreshFixes
 ]
 
 { #category : 'private' }
 IndependentFixesPresenter >> selectedFixChangedTo: aFix [
 
-	messageText text: (aFix ifNil: [ '' ] ifNotNil: [ aFix message ]).
+	messageText text: (aFix
+			 ifNil: [ '' ]
+			 ifNotNil: [ aFix message ]).
+	notesText text: (aFix
+			 ifNil: [ '' ]
+			 ifNotNil: [ self notesOf: aFix ]).
 	showButton enabled: aFix isNotNil.
-	self updatePullRequestButton
+	changeRequestButton enabled: aFix isNotNil.
+	pullRequestButton enabled: (aFix isNotNil and: [ aFix canOpenPullRequest ])
 ]
 
 { #category : 'accessing' }
@@ -174,32 +284,38 @@ IndependentFixesPresenter >> showButton [
 	^ showButton
 ]
 
-{ #category : 'actions' }
-IndependentFixesPresenter >> showSelectedFix [
+{ #category : 'private' }
+IndependentFixesPresenter >> showFix: aFix [
 	"Close the previous commit window first, because it would commit on the branch that is checked out now."
 
-	| fix |
-	commitBrowser ifNotNil: [ :browser | browser withWindowDo: [ :window | window close ] ].
-	fix := fixesTable selectedItem.
-	fix show.
-	self refreshStates.
-	commitBrowser := IceTipCommitBrowser onRepository: fix repository.
-	commitBrowser commentPanel commentText text: fix message.
-	commitBrowser asWindow
-		initialExtent: 1300 @ 850;
-		initialPosition: 620 @ 60;
-		whenClosedDo: [
-			commitBrowser := nil.
-			self refreshStates ];
-		open
+	self closeCommitBrowser.
+	[ aFix show ]
+		on: IndependentFixError
+		do: [ :error |
+				self refreshFixes.
+				^ self informFailure: error messageText titled: 'The fix cannot be shown' ].
+	fixesTable selectItem: aFix.
+	self refreshFixes.
+	self openCommitBrowserOn: aFix
 ]
 
-{ #category : 'private' }
-IndependentFixesPresenter >> updatePullRequestButton [
+{ #category : 'actions' }
+IndependentFixesPresenter >> showSelectedFix [
 
-	| fix |
-	fix := fixesTable selectedItem.
-	pullRequestButton enabled: (fix isNotNil and: [ fix canOpenPullRequest ])
+	self showFix: fixesTable selectedItem
+]
+
+{ #category : 'actions' }
+IndependentFixesPresenter >> writeChangeRequest [
+
+	| commit answer |
+	commit := fixesTable selectedItem commitToReview.
+	answer := self application newRequestText
+		          title: 'Request a change';
+		          message: 'What to change in "' , commit title , '"';
+		          text: (commit changeRequest ifNil: [ '' ]);
+		          openModal.
+	answer ifNotNil: [ self requestChange: answer asString ]
 ]
 
 { #category : 'actions' }
