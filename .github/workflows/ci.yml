@@ -20,16 +20,21 @@ jobs:
         pharo: [ 90, 100, 110, 120, 130, 140, 150 ]
     name: Pharo ${{ matrix.pharo }}
     steps:
+      # Iceberg needs the whole history of the projects it registers
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       # The settings load these two projects from their clones, as on my computer
       - uses: actions/checkout@v6
         with:
           repository: jecisc/pharo-utilities-bar
           path: GitRepositories/jecisc/pharo-utilities-bar
+          fetch-depth: 0
       - uses: actions/checkout@v6
         with:
           repository: jecisc/FlagBrowser
           path: GitRepositories/jecisc/FlagBrowser
+          fetch-depth: 0
 
       - name: Install the settings in the preferences folder of Pharo
         # Pharo asks for the ignored files when they are missing, so they get false values
