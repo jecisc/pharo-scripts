@@ -111,7 +111,7 @@ The batch is ready when every `CHECK` has its decision and the tests of the proj
 
 ## Package comments
 
-Every package of the project has a comment, test packages and baselines included. Write the missing ones with the pharo-package-comment skill, which says where Pharo keeps them and what they hold.
+Every package of the project has a comment, test packages included, except the baselines (`BaselineOf*`): ignore them when `ChanelManualChecks` lists them. Write the missing ones with the pharo-package-comment skill, which says where Pharo keeps them and what they hold.
 
 ## Protocols
 

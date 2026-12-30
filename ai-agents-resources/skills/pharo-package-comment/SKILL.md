@@ -1,11 +1,13 @@
 ---
 name: pharo-package-comment
-description: Write, revise or review the comment of a Pharo package (kept in its manifest class), including test packages and baselines. Use when the user asks to write, rewrite, improve or check a package comment, to document a package or how packages depend on each other, or when another skill needs package comments.
+description: Write, revise or review the comment of a Pharo package (kept in its manifest class), including test packages but not baselines. Use when the user asks to write, rewrite, improve or check a package comment, to document a package or how packages depend on each other, or when another skill needs package comments.
 ---
 
 # Pharo package comments
 
 A package comment says what the package is for and how it fits with the other packages of the project. It is written in Microdown, in the first person, as the package speaking ("I hold…"). The class comments describe the classes: the package comment does not repeat them.
+
+Skip the baseline packages (`BaselineOf*`): they need no comment. Do not write one, do not report it as missing, and leave an existing one as it is, unless the user asks for it.
 
 ## Where Pharo keeps it
 
@@ -60,11 +62,6 @@ The first paragraph is always there. Each section below is included only when it
 - Add what a reader must know before running them, such as a window that opens on the screen, files on disk, a network access or a long run.
 - Name the test helpers that other test packages use, such as a fake or a fixture class.
 - No other section.
-
-## Baselines
-
-- One sentence: "I hold the baseline that loads MyProject with Metacello."
-- Add the groups or the platforms that load different packages, when there are some.
 
 ## Checks before writing
 
