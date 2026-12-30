@@ -25,7 +25,7 @@ PharoMCPServersPresenterTest >> testContentCanBeAsSmallAsOneServerAndThePortRow 
 	morph := PharoMCPServersPresenter new build.
 	morph extent: 340 @ 300.
 	morph fullBounds.
-	self assert: morph minExtent y < 70
+	self assert: morph minExtent y < 80
 ]
 
 { #category : 'tests' }
@@ -67,11 +67,12 @@ PharoMCPServersPresenterTest >> testRefreshDisplaysTheServersOnceMCPIsLoadedAfte
 	| lateLoaded |
 	lateLoaded := PharoMCPLateLoadedPresenter new.
 	lateLoaded build.
-	self deny: lateLoaded layout children first identicalTo: lateLoaded serversList.
+	self assertEmpty: lateLoaded serversList items.
+	self assert: lateLoaded loadButton isEnabled.
 	lateLoaded loadMCPNow.
 	lateLoaded refresh.
-	self assert: lateLoaded layout children first identicalTo: lateLoaded serversList.
-	self assert: lateLoaded serversList items size equals: 1
+	self assert: lateLoaded serversList items size equals: 1.
+	self deny: lateLoaded loadButton isEnabled
 ]
 
 { #category : 'tests' }

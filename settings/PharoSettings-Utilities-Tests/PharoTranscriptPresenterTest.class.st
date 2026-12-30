@@ -41,6 +41,7 @@ PharoTranscriptPresenterTest >> testClearEmptiesTheTranscript [
 PharoTranscriptPresenterTest >> testDisplayedUtilityFollowsTheTranscript [
 
 	| utility |
+	Smalltalk isInteractive ifFalse: [ ^ self skip: 'The Transcript has no contents without the interface' ].
 	utility := PharoTranscriptUtility new.
 	utility buildContent.
 	[
@@ -58,6 +59,7 @@ PharoTranscriptPresenterTest >> testDoesNotFollowByDefault [
 PharoTranscriptPresenterTest >> testHiddenUtilityStopsFollowing [
 
 	| utility |
+	Smalltalk isInteractive ifFalse: [ ^ self skip: 'The Transcript has no contents without the interface' ].
 	utility := PharoTranscriptUtility new.
 	utility buildContent.
 	utility displayed.
