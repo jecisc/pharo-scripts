@@ -5,14 +5,14 @@ Object >> compileGetterNamed: var in: class [
 
 	class
 		compile: (String streamContents: [ :s |
-					 s
-						 << var;
-						 cr;
-						 << Character tab;
-						 << '^ ';
-						 << var ])
+			 s
+				 << var;
+				 cr;
+				 << Character tab;
+				 << '^ ';
+				 << var ])
 		classified: 'accessing'.
-	self inform: 'Compiled: ' , var , ' into: ' , class printString
+	PharoAbstractSettings inform: 'Compiled: ' , var , ' into: ' , class printString
 ]
 
 { #category : '*PharoSettings' }
@@ -20,15 +20,15 @@ Object >> compileSetterNamed: message returning: var in: class [
 
 	class
 		compile: (String streamContents: [ :s |
-					 s
-						 << message;
-						 << ' anObject';
-						 << String cr;
-						 << Character tab;
-						 << var;
-						 << ' := anObject' ])
+			 s
+				 << message;
+				 << ' anObject';
+				 << String cr;
+				 << Character tab;
+				 << var;
+				 << ' := anObject' ])
 		classified: 'accessing'.
-	self inform: 'Compiled: ' , message , ' into: ' , class printString
+	PharoAbstractSettings inform: 'Compiled: ' , message , ' into: ' , class printString
 ]
 
 { #category : '*PharoSettings' }
@@ -43,20 +43,22 @@ Object >> generatesPotentialSetterOrGetterWith: anArray context: context [
 	message := aMessage selector asString.
 	(selectorsToIgnore includes: message) ifTrue: [ ^ self ].
 	(self class allSuperclasses anySatisfy: [ :c | c name = #PP2CompositeNode ]) ifTrue: [ ^ self ].
+	"An agent that runs code with the MCP must get the error, and not a new accessor that it does not know about."
+	(context findContextSuchThat: [ :sender | sender receiver class name beginsWith: 'MCP' ]) ifNotNil: [ ^ self ].
 	self class withAllSuperclassesDo: [ :class |
-			message last = $:
-				ifTrue: [
-						class instVarNames
-							detect: [ :var | var = message allButLast ]
-							ifFound: [ :var |
-									self compileSetterNamed: message returning: var in: class.
-									context return: (aMessage sentTo: self) ] ]
-				ifFalse: [
-						class instVarNames
-							detect: [ :var | var = message ]
-							ifFound: [ :var |
-									self compileGetterNamed: var in: class.
-									context return: (aMessage sentTo: self) ] ] ]
+		message last = $:
+			ifTrue: [
+				class instVarNames
+					detect: [ :var | var = message allButLast ]
+					ifFound: [ :var |
+						self compileSetterNamed: message returning: var in: class.
+						context return: (aMessage sentTo: self) ] ]
+			ifFalse: [
+				class instVarNames
+					detect: [ :var | var = message ]
+					ifFound: [ :var |
+						self compileGetterNamed: var in: class.
+						context return: (aMessage sentTo: self) ] ] ]
 ]
 
 { #category : '*PharoSettings' }

@@ -31,7 +31,7 @@ Find the packages without a comment, replacing `MyProject` by the prefix of the 
 
 - Microdown. Use `## ` headings for sections.
 - Class, package and method names go in backticks: `` `MyClass` ``, `` `MyProject-Core` ``, `` `MyClass>>#method` ``.
-- Line endings follow the rule of pharo-class-comment: LF from Pharo 15, CR before. When the project already uses one, keep it. Check the result with `includes: Character lf` or `includes: Character cr`.
+- Line endings follow the rule of pharo-class-comment: CR, never LF.
 - Never hard-wrap inside a sentence.
 
 ## Voice and content

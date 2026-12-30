@@ -38,6 +38,7 @@ The tool calls of one message run one after the other, also for different images
 - Tests of windows belong to the tool `test_run`. In the background, some fail for no reason, and an error in a layout stops an image without a screen.
 - Save the image after each success. A process that you forked can stop an image without a screen when it fails.
 - Change a window of Bloc, and draw it, in its own loop: `space enqueueTask: (BlTaskAction new action: [ ... ])`, then `space requestPulse`. From another process, words are missing in the picture and errors come at random. Your actions on the window are concerned, not only the picture.
+- In Pharo 14, send `ZnLogEvent stopLoggingToTranscript` after the last load and before you save an image for `run-in-copy.sh`. Otherwise its copies stop when they start, because they log the connections that were open during the save.
 - `openModal` and `alert:` wait until somebody closes the window. Open them in another process.
 - Compile with cr, never with lf: `withInternalLineEndings`.
 - `Error` does not catch `UnrecognizedImageFormatError`. Add it when you read a picture.
@@ -56,6 +57,7 @@ These fail the most. The second column was checked in Pharo 15.
 | `aClass >> #name ifAbsent:` | `aClass compiledMethodAt: #name ifAbsent: [ nil ]` |
 | `aClass subclass:instanceVariableNames:...` | `(Object << #Name slots: { #first }; tag: 'Tag'; package: 'Package') install` |
 | `aPackage classTags` | `aPackage tags`, which is a set: no `first` |
+| `RPackageOrganizer` | `PackageOrganizer`, since Pharo 12 |
 | `Smalltalk removeKey:` | `Smalltalk globals removeKey: #Name ifAbsent: [  ]` |
 | `detectSum:` | `sum:` |
 | `displayNl`, `traceCr` | `traceNewLine` |

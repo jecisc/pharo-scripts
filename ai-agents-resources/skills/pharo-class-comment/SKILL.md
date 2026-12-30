@@ -18,11 +18,7 @@ A class comment is written in Microdown, in the first person, as the class speak
 - Microdown. Use `## ` headings for sections.
 - Class names and selectors go in backticks: `` `MyClass` ``, `` `MyClass>>#method` ``.
 - Code goes in fenced blocks. Keep inline code to naming an API, such as `` `aDialog filter: aFilter` ``.
-- Line endings depend on the Pharo version the class targets:
-  - Pharo 15 and later: LF.
-  - Before Pharo 15: CR (`Character cr`), never LF.
-  - If you do not know the target version, ask before setting the comment.
-- Convert the text to the right line endings before setting the comment. Then check the result: for CR, `aClass comment includes: Character lf` must answer false. For LF, `aClass comment includes: Character cr` must answer false.
+- Line endings are CR (`Character cr`), never LF, in Pharo 15 too. Convert the text with `withInternalLineEndings` before setting the comment. Then check the result: `aClass comment includes: Character lf` must answer false.
 
 ## Voice and content
 
@@ -93,4 +89,4 @@ When the class has instance variables, shared variables (class variables) or cla
 - Is every optional section still worth its place? Remove the ones that repeat the code.
 - Are there any filler words or generic sentences?
 - Is every variable described, with its type?
-- Are the line endings right for the Pharo version?
+- Are the line endings CR?

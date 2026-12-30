@@ -96,9 +96,13 @@ PharoCommonSettings class >> disableSomeGTSpotterExtensions [
 PharoCommonSettings class >> formatingOptions [
 
 	<script>
+	| selectors |
+	selectors := 'on:do: ensure: ifCurtailed: ifTrue:ifFalse: ifFalse:ifTrue: ifEmpty:ifNotEmpty: ifNotEmpty:ifEmpty: ifExists:ifAbsent: ifNil:ifNotNil: ifNotNil:ifNil: detect:ifFound: detect:ifNone: detect:ifFound:ifNone: at:ifPresent:ifAbsent: collect:thenDo: collect:thenReject: collect:thenSelect: reject:thenCollect: reject:thenDo: select:thenCollect: select:thenDo:'.
+	"Until Pharo 14, the formatter evaluates this string. Since Pharo 15, it splits it at the spaces."
 	EFFormatter
-		multiLineMessages:
-			'#(#on:do: #ensure: #ifCurtailed: #ifTrue:ifFalse: #ifFalse:ifTrue: #ifEmtpy:ifNotEmpty: #ifNotEmpty:ifEmpty: #ifExists:ifAbsent: #ifNil:ifNotNil: #ifNotNil:ifNil: #detect:ifFound: #detect:ifNone: #detect:ifFound:ifNone: #at:ifPresent:ifAbsent: #collect:thenDo: #collect:thenReject: #collect:thenSelect:  #reject:thenCollect: #reject:thenDo: #select:thenCollect: #select:thenDo:)';
+		multiLineMessages: (SystemVersion current major < 15
+			 ifTrue: [ '#( ' , selectors , ' )' ]
+			 ifFalse: [ selectors ]);
 		retainBlankLinesBetweenStatements: true;
 		maxLineLength: 200;
 		numberOfNewLinesAfterMethodSignature: 2
@@ -142,14 +146,14 @@ PharoCommonSettings class >> initializeIcebergSettings [
 	IceLibgitRepository
 		shareRepositoriesBetweenImages: true;
 		sharedRepositoriesLocation: (self sharedRepositoryFolder
-				 ensureCreateDirectory;
-				 yourself). "Use wy SSH key"
+			 ensureCreateDirectory;
+			 yourself). "Use wy SSH key"
 	IceCredentialsProvider useCustomSsh: true.
 
 	(FileLocator home / '.ssh' / 'id_ed25519') exists ifTrue: [
-			IceCredentialStore current defaultSSHCredential
-				publicKey: '/Users/cyril/.ssh/id_ed25519.pub';
-				privateKey: '/Users/cyril/.ssh/id_ed25519' ]. "Make sur Metacello integration is on, even in Pharo 6"
+		IceCredentialStore current defaultSSHCredential
+			publicKey: '/Users/cyril/.ssh/id_ed25519.pub';
+			privateKey: '/Users/cyril/.ssh/id_ed25519' ]. "Make sur Metacello integration is on, even in Pharo 6"
 	Iceberg enableMetacelloIntegration: true. "Add my preference folder by default"
 	(IceRepositoryCreator new
 		 location: StartupPreferencesLoader preferencesGeneralFolder;
@@ -158,20 +162,19 @@ PharoCommonSettings class >> initializeIcebergSettings [
 
 	file := self resourcesFolder / 'CredsIceberg'.
 	file exists ifFalse: [
-			file writeStreamDo: [ :s |
-					s nextPutAll: (STON toStringPretty:
-							 (Dictionary
-								  with: #username -> (self requestInputNamed: 'Username' password: false)
-								  with: #password -> (self requestInputNamed: 'Password' password: true))) ] ].
+		file writeStreamDo: [ :s |
+			s nextPutAll: (STON toStringPretty: (Dictionary with: #username -> (self requestInputNamed: 'Username' password: false) with: #password -> (self requestInputNamed: 'Password' password: true))) ] ].
 	creds := STON fromString: file contents.
 
 	IceCredentialStore current
 		storeCredential: (IcePlaintextCredentials new
-				 username: (creds at: #username);
-				 password: (creds at: #password);
-				 yourself)
-		forHostname: 'github.com'. "Open Iceberg. I often need it."
-	IceTipRepositoriesBrowser new open
+			 username: (creds at: #username);
+			 password: (creds at: #password);
+			 yourself)
+		forHostname: 'github.com'. "Open Iceberg. I often need it. Its browser does not understand #open in Pharo 9."
+	SystemVersion current major > 9
+		ifTrue: [ IceTipRepositoriesBrowser new open ]
+		ifFalse: [ IceTipRepositoriesBrowser new openWithSpec ]
 ]
 
 { #category : 'class initialization' }
