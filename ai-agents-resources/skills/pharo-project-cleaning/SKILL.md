@@ -38,6 +38,7 @@ Work through these in order. Each one is a batch.
 8. `super` calls and `nil` in `initialize`, `setUp` and `tearDown`: Chanel, group `initialization`.
 9. Dead code and unused variables: Chanel, group `deadCode`, then [Unused variables](#unused-variables).
 10. Abstract methods: see [Abstract methods](#abstract-methods).
+11. After the last batch: see [Improve Chanel and this skill](#improve-chanel-and-this-skill). It changes nothing in the project.
 
 ## Chanel
 
@@ -179,6 +180,23 @@ Fixing a method that is not declared:
 - Leave it when the subclasses share the name by coincidence and nobody sends it without knowing the exact class.
 
 Declaring a method can reveal a class that does not implement it or that is not marked abstract: run the script again after the fixes.
+
+## Improve Chanel and this skill
+
+During the batches, note each time that:
+
+- you applied the same mechanical change by hand several times: Chanel could do it;
+- you put back a change of Chanel: a condition or a `CHECK` is missing in the cleaner;
+- a `CHECK` was right every time: its condition is too wide, and costs reading for nothing;
+- a script or a rule of this skill was wrong, slow, unclear or missing.
+
+At the end, propose the improvements to the user. For each one, give the finding with an example of the project, how many times it occurred, and where to fix it:
+
+- **Chanel**, when a rule on the AST or on the structure of the classes can decide without knowing the project. Look first in its documentation for a cleaner that does it already. Say which cases need a `CHECK`.
+- **This skill**, when a judgement is needed. Prefer to correct or shorten a rule than to add one.
+- **Nowhere**, when it occurred once and nothing says that it will occur in another project.
+
+Change neither Chanel nor this skill before the user chooses. If there is nothing to improve, say it in one line.
 
 ## Report
 
