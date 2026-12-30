@@ -10,7 +10,7 @@
 - Do not wrap in the middle of a line before 200 character. We now have wide screens, let's use it
 - Do not wrap messages (commit messages, pull request descriptions, chat messages) or comments. Return to a new line only for a new sentence, a list item or a new paragraph, never in the middle of a sentence
 - If you update code, check that class comments are still up to date
-- When a Pharo change needs my review, set it up in the `IndependentFix` review window (the `multiple-independent-fixes-process` skill, steps 3 to 6, also for one change), with its commit messages (one prepared commit per step when a change has several), its pull request title and description, and in its notes what I must know before acting (such as a pull request to integrate first), all set in the tool. Do not repeat those texts in your reply: say in one line that the window holds them. Write them in the reply only when the window is unavailable. Do not commit yourself unless I say so
+- When a Pharo change needs my review, set it up in the `IndependentFix` review window (the `multiple-independent-fixes-process` skill, also for one change), with its commit messages (one prepared commit per step when a change has several), its pull request title and description, and in its notes what I must know before acting (such as a pull request to integrate first), all set in the tool. Do not repeat those texts in your reply: say in one line that the window holds them. Write them in the reply only when the window is unavailable. Do not commit yourself unless I say so
 - Always write commit messages, PR titles and PR descriptions with the `clear-commit-messages` skill. Invoke it before writing them, never write them from your own habits
 - I am personaly using fish as shell
 
