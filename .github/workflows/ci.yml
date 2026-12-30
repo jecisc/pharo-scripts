@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    paths-ignore: [ '**.md', 'ai-agents-resources/**', 'SettingRessources/**' ]
+  pull_request:
+    paths-ignore: [ '**.md', 'ai-agents-resources/**', 'SettingRessources/**' ]
+  schedule:
+    # Every Monday, because a change in Pharo or in the utilities bar can break the settings
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+jobs:
+  settings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        pharo: [ 90, 100, 110, 120, 130, 140, 150 ]
+    name: Pharo ${{ matrix.pharo }}
+    steps:
+      - uses: actions/checkout@v6
+      # The settings load these two projects from their clones, as on my computer
+      - uses: actions/checkout@v6
+        with:
+          repository: jecisc/pharo-utilities-bar
+          path: GitRepositories/jecisc/pharo-utilities-bar
+      - uses: actions/checkout@v6
+        with:
+          repository: jecisc/FlagBrowser
+          path: GitRepositories/jecisc/FlagBrowser
+
+      - name: Install the settings in the preferences folder of Pharo
+        # Pharo asks for the ignored files when they are missing, so they get false values
+        run: |
+          mkdir -p ~/.config
+          ln -s "$GITHUB_WORKSPACE" ~/.config/pharo
+          echo "{ #dir : '$GITHUB_WORKSPACE/GitRepositories' }" > SettingRessources/localisation
+          echo "{ #username : 'ci', #password : 'ci' }" | tee SettingRessources/Creds > SettingRessources/CredsIceberg
+          git config --global user.name ci
+          git config --global user.email ci@example.com
+
+      - name: Download Pharo
+        run: |
+          mkdir "$RUNNER_TEMP/pharo" && cd "$RUNNER_TEMP/pharo"
+          curl -fsSL https://get.pharo.org/64/${{ matrix.pharo }}+vm | bash
+
+      - name: Load the settings at the start of a new image
+        timeout-minutes: 5
+        working-directory: ${{ runner.temp }}/pharo
+        run: |
+          ./pharo Pharo.image eval "Smalltalk snapshot: true andQuit: true"
+
+      - name: Start the saved image again
+        # Pharo builds the settings of all the projects when an image comes from another computer. An error there blocks the image.
+        timeout-minutes: 5
+        working-directory: ${{ runner.temp }}/pharo
+        run: |
+          ./pharo Pharo.image eval "PharoCommonSettings resourcesFolder. SystemSettingsPersistence updateSettingNodes"
+
+      - name: Run the tests
+        # The review window and the Transcript panel need Pharo 14
+        if: matrix.pharo >= 140
+        timeout-minutes: 5
+        working-directory: ${{ runner.temp }}/pharo
+        run: |
+          ./pharo Pharo.image --no-default-preferences test --fail-on-failure "PharoSettings.*"
