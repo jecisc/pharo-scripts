@@ -54,10 +54,22 @@ Metacello new
 	githubUser: 'jecisc' project: 'Chanel' commitish: 'v3.x.x' path: 'src';
 	baseline: 'Chanel';
 	onConflictUseLoaded;
-	load: 'Core'
+	load: 'Tooling'
 ```
 
-Version 3.2 or later is needed. If the class `ChanelUnusedVariablesCleaner` is missing after the load, Iceberg kept an old `v3.x.x` tag: load `v3.2.0` instead. It works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+Version 3.3 or later is needed. If the load does not find the group `Tooling`, Iceberg kept an old `v3.x.x` tag: load `v3.3.0` instead. It works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+
+### List the manual checks
+
+Before the first batch, list what Chanel cannot decide. It changes nothing:
+
+```smalltalk
+| packages |
+packages := (PackageOrganizer default packages select: [ :package | package name beginsWith: 'MyProject' ]) asArray.
+(ChanelManualChecks on: packages) contents
+```
+
+Each line gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, package tags, unused variables and abstract methods. A check without a line has no violation.
 
 ### Run a group
 
@@ -83,6 +95,7 @@ Every `CHECK` ends in one decision: keep the change, or put the old code back wi
 | Reason in the report | What to look at |
 |---|---|
 | does not understand the new message | Find what the receiver can be. If it can be an instance of a class listed at the end of the report, the change breaks the code. Put it back, or add the missing method to the class if the user agrees. |
+| the collection can contain nil | Put it back only when the collection can contain `nil` and the block can return true for it. |
 | can receive Float nan | Put it back only when the numbers can be `Float nan`, such as the result of a computation on data. |
 | the receiver was evaluated twice | Put it back when the receiver changes something, such as `stream next`. |
 | the super call can be missing on purpose | Look for a comment or a superclass whose method must not run. |
@@ -98,7 +111,7 @@ The batch is ready when every `CHECK` has its decision and the tests of the proj
 
 ## Package comments
 
-Every package of the project has a comment, test packages and baselines included. Find the missing ones and write them with the pharo-package-comment skill, which says where Pharo keeps them and what they hold.
+Every package of the project has a comment, test packages and baselines included. Write the missing ones with the pharo-package-comment skill, which says where Pharo keeps them and what they hold.
 
 ## Protocols
 
@@ -133,7 +146,7 @@ initialize
 
 For a class-instance variable, put `ignoreUnusedVariables:` in a method of the class side.
 
-Chanel does not find a variable that only its own accessors use. Look for these ones: when no method of the image sends the accessors, propose to remove the variable with them. Keep it when the accessors are public API, or when a trait of the class defines the variable.
+Chanel does not remove a variable that only its own accessors use, but `ChanelManualChecks` lists the ones whose accessors have no sender. Propose to remove the variable with its accessors. Keep it when the accessors are public API.
 
 ## Abstract methods
 
@@ -143,23 +156,7 @@ Three checks on `subclassResponsibility`, on the instance side and the class sid
 - **Not implemented**: a class without subclasses inherits an abstract method, and is not marked abstract. Sending the method raises an error.
 - **Not declared**: all the direct subclasses (two or more) implement a method that their superclass does not understand.
 
-Find them with this script rather than with `ReSubclassResponsibilityNotDefinedRule` and `ReMissingSubclassResponsibilityRule`: these only look at direct subclasses and ignore `isAbstract`, and `critique_run` names the superclass but neither the subclass nor the selector. Replace `MyProject` by the prefix of the packages.
-
-```smalltalk
-| classes |
-classes := (PackageOrganizer default packages select: [ :package | package name beginsWith: 'MyProject' ]) flatCollect: [ :package | package definedClasses asArray ].
-String streamContents: [ :stream |
-	classes do: [ :class | | abstractMethods |
-		abstractMethods := { class. class class } flatCollect: [ :side | (side allSelectors collect: [ :selector | side lookupSelector: selector ] as: Array) select: [ :method | method isSubclassResponsibility ] ].
-		(abstractMethods isNotEmpty and: [ class isAbstract not ]) ifTrue: [
-			(class subclasses isNotEmpty or: [ class hasAbstractMethods ])
-				ifTrue: [ stream print: class; << ' is not marked abstract'; cr ]
-				ifFalse: [ abstractMethods do: [ :method | stream print: class; << ' does not implement '; print: method; cr ] ] ].
-		class subclasses size > 1 ifTrue: [
-			{ class. class class } do: [ :side |
-				side subclasses first selectors do: [ :selector |
-					((side canUnderstand: selector) not and: [ side subclasses allSatisfy: [ :subclass | subclass includesSelector: selector ] ]) ifTrue: [ stream print: side; << ' does not declare '; print: selector; cr ] ] ] ] ] ]
-```
+`ChanelManualChecks` lists them. Do not use `ReSubclassResponsibilityNotDefinedRule` and `ReMissingSubclassResponsibilityRule` for that: they only look at direct subclasses and ignore `isAbstract`.
 
 Fixing a class that is not marked abstract:
 
@@ -180,7 +177,7 @@ Fixing a method that is not declared:
 - Declare it in the package of the implementations: when they are extension methods, the declaration is an extension of the same package, so that the superclass's package gets no new dependency.
 - Leave it when the subclasses share the name by coincidence and nobody sends it without knowing the exact class.
 
-Declaring a method can reveal a class that does not implement it or that is not marked abstract: run the script again after the fixes.
+Declaring a method can reveal a class that does not implement it or that is not marked abstract: run `ChanelManualChecks` again after the fixes.
 
 ## Improve Chanel and this skill
 
