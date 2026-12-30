@@ -36,9 +36,8 @@ Work through these in order. Each one is a batch.
 6. Assertions and names of tests: Chanel, group `tests`.
 7. Conditionals: Chanel, group `conditionals`.
 8. `super` calls and `nil` in `initialize`, `setUp` and `tearDown`: Chanel, group `initialization`.
-9. Dead code: Chanel, group `deadCode`.
-10. Unused variables: see [Unused variables](#unused-variables).
-11. Abstract methods: see [Abstract methods](#abstract-methods).
+9. Dead code and unused variables: Chanel, group `deadCode`, then [Unused variables](#unused-variables).
+10. Abstract methods: see [Abstract methods](#abstract-methods).
 
 ## Chanel
 
@@ -56,7 +55,7 @@ Metacello new
 	load: 'Core'
 ```
 
-Version 3.1 or later is needed: the older ones do not have the report. If `Chanel class` does not understand `perfume:group:forPharo:`, Iceberg kept an old `v3.x.x` tag: load `v3.1.0` instead. It works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+Version 3.2 or later is needed. If the class `ChanelUnusedVariablesCleaner` is missing after the load, Iceberg kept an old `v3.x.x` tag: load `v3.2.0` instead. It works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
 
 ### Run a group
 
@@ -89,6 +88,7 @@ Every `CHECK` ends in one decision: keep the change, or put the old code back wi
 | the temporary can be there on purpose in a test | Read the test: the flaw can be its subject. |
 | the node can be a tag, or its evaluation can have an effect | A literal used as a tag becomes a pragma or `flag:`. Reading a slot or building an array with sends can have an effect. |
 | the removed method has a comment | Put it back when the comment says something the superclass or the trait does not. |
+| the removed variable can be needed by another project or by saved objects | See [Unused variables](#unused-variables). |
 
 A renamed test class: look for its old name in strings and in the files of the repository, such as the CI.
 
@@ -114,25 +114,24 @@ The group `protocols` moves `initialize`, `reset`, the tests and the old protoco
 
 ## Unused variables
 
-Check the three kinds of variable of each class: instance variables, shared variables (class variables) and class-instance variables. The group `deadCode` of Chanel handles the temporaries.
+The group `deadCode` removes the instance, shared and class-instance variables that no method of the image uses. Do these with its report:
 
-- **Instance variable**: remove it when no method of its class, its subclasses or its traits reads or writes it, and no accessor of it is sent by any sender in the image.
-- **Shared variable**: remove it when no method of its class, its subclasses or its class side reads or writes it.
-- **Class-instance variable**: remove it when no class-side method of its class or its subclasses reads or writes it.
+- **Variables removed**: search the name of each one in the image and in the files of the repository. Ask the user, in one question for all of them, whether saved objects (STON, Fuel) or a project that is not loaded need some of them.
+- **Variables not removed because a literal has their name**: read the methods with this literal. Protect the variable if it is used by name, such as with `instVarNamed:` or a Famix pragma. Otherwise remove it.
 
-Keep a variable, and say so in the report, when it is used by:
+When a variable is needed, a test fixture included, put it back in the class and protect it with a pragma, so that the next cleaning keeps it. The critiques of Pharo use the same pragmas:
 
-- a test, or a fixture kept on purpose for a test;
-- a mechanism that reads variables without a method reference: `instVarNamed:`, `instVarAt:`, a pragma such as `<FMProperty:>` or `<FMOne:>`, serialization (STON, Fuel, Epicea), a Spec or Announcer binding by name;
-- a subclass or an extension method in another package, which the search of the class alone does not see;
-- a variable read by a trait method that the class composes, such as a relation of a Famix entity: the trait is part of the class's behaviour, so the variable is in use even when the project's own code never sends its accessor;
-- a variable kept for a planned use, only when the user says so.
+```smalltalk
+initialize
 
-Warnings:
+	<ignoreUnusedVariables: #( instanceVariable )>
+	<ignoreUnusedClassVariables: #( SharedVariable )>
+	super initialize
+```
 
-- Removing an instance variable changes the layout of the class. Check first that no persisted instances or other projects depend on it.
-- Check each candidate with a search of its name in the image, not only in its class, because the variable may be read through a trait or a subclass.
-- Remove one kind per commit, grouped by package, and set its commit message in the review window with the rest of the batch.
+For a class-instance variable, put `ignoreUnusedVariables:` in a method of the class side.
+
+Chanel does not find a variable that only its own accessors use. Look for these ones: when no method of the image sends the accessors, propose to remove the variable with them. Keep it when the accessors are public API, or when a trait of the class defines the variable.
 
 ## Abstract methods
 
