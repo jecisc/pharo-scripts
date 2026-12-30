@@ -58,7 +58,11 @@ When several repositories have the same name, the one that has the branch is tak
 
 Fixes of different repositories can be loaded at the same time. Run the tests of each fix once with the others hidden, because the CI will not have them.
 
-Use `show` to change the branch, never the checkout of Iceberg or git, which loses the uncommitted code. The tool keeps Pharo code only. A fix that changes other files (a README, a workflow) or removes a whole package is done by hand: tell the user. Changed files, staged or not, make `show` and `hide` refuse to change the branch, because the checkout would overwrite them. Commit or stash them first, with the agreement of the user. Files that are staged go into the next commit made from the image.
+Use `show` to change the branch, never the checkout of Iceberg or git, which loses the uncommitted code. A fix that removes a whole package is done by hand: tell the user.
+
+The fix also holds the files that the image cannot write: a README, a workflow, or the Tonel files of a package that the image cannot load, such as one for another version of Pharo. With the commit shown, change the files in the clone, stage them with `git add` (`git rm` to remove one), then send `fix keepChanges`. They follow the commit: `show` and `hide` put them in the clone and take them away, staged. The window names them and shows their changes. The commit made from Iceberg takes them, and a commit without Pharo code opens in a window of its own.
+
+A changed file that is not staged, or that was staged while no fix was shown, makes `show` and `hide` refuse to change the branch, because the checkout would overwrite it. If it does not belong to the fix, commit or stash it first, with the agreement of the user.
 
 ### Several commits in a fix
 
@@ -71,6 +75,7 @@ fix addCommit: 'Clean the protocols'.
 The code before it stays loaded, and what you write from now on belongs to the new commit. Repeat for each commit, in the order the user must make them. Run the tests at the end of each commit, because each one must work without the next ones.
 
 - `fix commits` gives them all. `fix showCommit: (fix commits at: 2)` loads one of them, over the ones before it, to read or correct it. `fix keepChanges` keeps the correction. The next commits are merged with it when they are shown.
+- `fix removeCommit: (fix commits at: 2)` forgets a prepared commit with its code and its files, such as one that changed nothing. The commits after it stay.
 - `fix show` always comes back to the first commit not made: send it when all are ready.
 - What the user corrects in a commit is kept in the next ones. When a next commit changes the same method, its own code wins, and the window names the method so that the user checks it (`commit conflicts`).
 

@@ -1,12 +1,12 @@
 "
-I represent a proposed change that the user reviews, commits and sends as a pull request alone, on its own branch of a local clone. I am made of one or several `IndependentFixCommit`, reviewed one after the other. Several fixes can touch the same packages of the same repository, so only one of them is loaded at a time per repository: `IndependentFix>>#show` checks out my branch and loads the code of my commit to review, and keeps the uncommitted code of the fix shown before.
+I represent a proposed change that the user reviews, commits and sends as a pull request alone, on its own branch of a local clone. I am made of one or several `IndependentFixCommit`, reviewed one after the other. Several fixes can touch the same packages of the same repository, so only one of them is loaded at a time per repository: `IndependentFix>>#show` checks out my branch and loads the code and the files of my commit to review, and keeps the uncommitted ones of the fix shown before.
 
 My class side holds the fixes of the current review. `IndependentFixesPresenter` displays them.
 
 ## Life cycle
 
 1. `IndependentFix class>>#inRepositoryNamed:branch:message:` creates me with my first commit and adds me to the review. My branch exists already and has no commit of its own.
-2. `IndependentFix>>#show` makes the image ready to write the first commit, and `IndependentFix>>#addCommit:` to write each of the next ones.
+2. `IndependentFix>>#show` makes the image ready to write the first commit, and `IndependentFix>>#addCommit:` to write each of the next ones. `IndependentFix>>#removeCommit:` forgets one that is not useful.
 3. `IndependentFix>>#show` comes back to the first commit that is not made. The user commits from `IndependentFixesPresenter`, which shows the next one, until my state becomes `committed`.
 4. The user opens my pull request from `IndependentFixesPresenter`, which pushes my branch and adds my pictures, and my state becomes `pull request open`.
 5. `IndependentFix class>>#reset` ends the review.
@@ -14,7 +14,9 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 ## Implementation Notes
 
 - My uncommitted code lives in the image only. It is lost if the image is not saved, and if the branch is changed with Iceberg instead of `IndependentFix>>#show`.
-- The checkout of Iceberg overwrites the files of the clone that are changed outside of the image, so I refuse it when there are some.
+- The files that the image cannot write, such as the documentation or the packages for another version of Pharo, belong to the last commit shown when they are staged in the clone. I show them staged too, so that the commit of Iceberg takes them.
+- Iceberg makes no commit when no code is changed. `IndependentFix>>#commitFilesWithMessage:` commits the files with git in this case.
+- The checkout of Iceberg overwrites the files of the clone that are changed outside of the image, so I refuse it when some are not staged, or are staged when no fix is shown.
 - Iceberg does not tell which commit the user made. The commits shown are made when my branch moved and nothing is left to commit. After a commit of a part of the changes, the same commit stays to review.
 - I keep the packages that my change modifies or adds. A change that removes a whole package is not kept.
 - `gh`, the command line tool of GitHub, sends my pictures. It must be installed and logged in. `git` must be installed too.
@@ -26,7 +28,7 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 - **repository** (`IceRepository`): the local clone to commit to.
 - **branchName** (`String`): the name of my branch in this clone.
 - **commits** (`OrderedCollection of IndependentFixCommit`): my commits, in the order to make them.
-- **shownCommits** (`Collection of IndependentFixCommit`): the commits whose code was loaded together the last time I was shown. The uncommitted code of the image belongs to the last one.
+- **shownCommits** (`Collection of IndependentFixCommit`): the commits whose code was loaded together the last time I was shown. The uncommitted code of the image and the staged files belong to the last one.
 - **startCommit** (`IceGitCommit`): the commit that my branch starts from.
 - **baseCommit** (`IceGitCommit`): the commit that my branch must leave for the shown commits to be made.
 - **isLoaded** (`Boolean`): whether my code was loaded, as long as the branch did not change since.
@@ -166,6 +168,21 @@ IndependentFix >> canOpenPullRequest [
 ]
 
 { #category : 'private' }
+IndependentFix >> changedFiles [
+	"Answer the two letters that git gives to each changed file, by file name: the first one is for what is staged. The files of the loaded packages are left out, because the image writes them. Git separates the names with a null character to give them without quotes."
+
+	| sourcePrefix packageDirectories lines |
+	sourcePrefix := repository subdirectory
+		                ifEmpty: [ '' ]
+		                ifNotEmpty: [ :directory | directory , '/' ].
+	packageDirectories := (repository workingCopy packages select: #isLoaded) collect: [ :package | sourcePrefix , package name , '/' ].
+	lines := (self git: 'status --porcelain --no-renames --untracked-files=no -z | tr "\0" "\n"') lines reject: #isEmpty.
+	^ (lines
+		   collect: [ :line | (line allButFirst: 3) -> (line first: 2) ]
+		   thenReject: [ :file | packageDirectories anySatisfy: [ :directory | file key beginsWith: directory ] ]) asDictionary
+]
+
+{ #category : 'private' }
 IndependentFix >> checkNoCodeWouldBeLost [
 	"Iceberg can mark a package as modified when its code is the one of the commit, so the packages are compared again first."
 
@@ -176,18 +193,12 @@ IndependentFix >> checkNoCodeWouldBeLost [
 
 { #category : 'private' }
 IndependentFix >> checkNoFileWouldBeLost [
-	"The checkout of Iceberg overwrites the files of the clone, staged or not. The files of the packages of the image can be written again, the others not."
+	"The checkout of Iceberg overwrites the files of the clone, staged or not. The files of the loaded packages can be written again, and the ones of the commits shown are kept, the others not."
 
-	| sourcePrefix packageDirectories files |
-	sourcePrefix := repository subdirectory
-		                ifEmpty: [ '' ]
-		                ifNotEmpty: [ :directory | directory , '/' ].
-	packageDirectories := repository workingCopy packageNames collect: [ :name | sourcePrefix , name , '/' ].
-	files := (self git: '-c core.quotePath=false status --porcelain --untracked-files=no') lines
-		         collect: [ :line | line allButFirst: 3 ]
-		         thenReject: [ :file | packageDirectories anySatisfy: [ :directory | file beginsWith: directory ] ].
-	files ifNotEmpty: [
-		IndependentFixError signal: (String cr join: { ('The checkout would lose changes made outside of the image in ' , repository name , '. Commit or stash these files first:') } , files) ]
+	| names |
+	names := self changedFiles keys asSet.
+	self isShown ifTrue: [ names := names difference: self shownFileNames ].
+	self refuseToLose: names
 ]
 
 { #category : 'private' }
@@ -200,6 +211,24 @@ IndependentFix >> checkout: aCommitish [
 	self removePackagesMissingFrom: commitPackageNames.
 	repository workingCopy
 		loadPackagesNamed: (commitPackageNames copyWithoutAll: startCommit packageNames) fromCommit: aCommitish commit;
+		refreshDirtyPackages
+]
+
+{ #category : 'actions' }
+IndependentFix >> commitFilesWithMessage: aString [
+	"Commit the files with git, when no code is changed. Iceberg learns the commit after."
+
+	| messageFile previousId result |
+	self hasOnlyFilesToCommit ifFalse: [ IndependentFixError signal: branchName , ' has no file to commit, or has also code to commit from Iceberg.' ].
+	self keepChanges.
+	self stageCorrectedFiles.
+	previousId := self branch commit id.
+	messageFile := (FileLocator temp / UUID new asString36) asFileReference.
+	messageFile writeStreamDo: [ :stream | stream << aString withUnixLineEndings ].
+	result := [ self git: 'commit --quiet --file="' , messageFile fullName , '"' ] ensure: [ messageFile ensureDelete ].
+	self branch commit id = previousId ifTrue: [ IndependentFixError signal: result ].
+	repository workingCopy
+		adoptCommit: self branch commit;
 		refreshDirtyPackages
 ]
 
@@ -220,9 +249,30 @@ IndependentFix >> commits [
 ]
 
 { #category : 'private' }
+IndependentFix >> committedContentsOf: aFileName [
+	"Answer nil when the last commit of my branch does not have the file."
+
+	^ self readFile: (self branch commit fileSystem resolve: aFileName)
+]
+
+{ #category : 'private' }
 IndependentFix >> committedSnapshotOf: aPackageName [
 
 	^ self branch commit snapshotFor: (IcePackage named: aPackageName repository: repository)
+]
+
+{ #category : 'private' }
+IndependentFix >> contentsOf: aFileName [
+
+	^ self readFile: (repository location resolve: aFileName)
+]
+
+{ #category : 'accessing' }
+IndependentFix >> diffOfFiles [
+	"What the commit window of Iceberg does not show."
+
+	self isShown ifTrue: [ self keepChanges ].
+	^ String cr join: (self shownFileNames asArray sorted collect: [ :name | (self git: '-c core.quotePath=false diff --no-ext-diff --no-color HEAD -- ' , (self quote: name)) withInternalLineEndings ])
 ]
 
 { #category : 'private' }
@@ -239,16 +289,58 @@ IndependentFix >> ensureKnownReferenceCommit [
 ]
 
 { #category : 'private' }
-IndependentFix >> git: aString [
-	"Answer what git writes, errors included. Iceberg cannot tell which files are modified, nor move a branch when no branch is checked out."
+IndependentFix >> filesOf: someCommits [
 
-	^ LibC resultOfCommand: 'git -C "' , repository location fullName , '" ' , aString , ' 2>&1'
+	| files |
+	files := Dictionary new.
+	someCommits do: [ :commit | files addAll: commit files ].
+	^ files
+]
+
+{ #category : 'private' }
+IndependentFix >> git: aString [
+	"Answer what git writes, errors included. Iceberg cannot tell which files are modified, nor move a branch when no branch is checked out. The bytes stay as they are when they are not UTF-8, such as in the diff of an old file."
+
+	| result |
+	result := LibC resultOfCommand: 'git -C "' , repository location fullName , '" ' , aString , ' 2>&1'.
+	^ [ result asByteArray utf8Decoded ]
+		  on: ZnCharacterEncodingError
+		  do: [ result ]
+]
+
+{ #category : 'private' }
+IndependentFix >> gitOnFiles: aCollectionOfNames do: aString [
+
+	aCollectionOfNames ifEmpty: [ ^ self ].
+	(self git: aString , ' -- ' , (' ' join: (aCollectionOfNames collect: [ :name | self quote: name ] as: Array))) ifNotEmpty: [ :result | IndependentFixError signal: result ]
 ]
 
 { #category : 'testing' }
 IndependentFix >> hasChangeRequest [
 
 	^ commits anySatisfy: [ :commit | commit hasChangeRequest ]
+]
+
+{ #category : 'private' }
+IndependentFix >> hasFilesToCommit [
+	"A file of a commit that is changed again counts, even if it is not staged."
+
+	| names |
+	names := self shownFileNames.
+	^ self changedFiles associations anySatisfy: [ :file | file value first ~= Character space or: [ names includes: file key ] ]
+]
+
+{ #category : 'testing' }
+IndependentFix >> hasFilesToShow [
+
+	^ self isShown and: [ self shownFileNames isNotEmpty ]
+]
+
+{ #category : 'testing' }
+IndependentFix >> hasOnlyFilesToCommit [
+	"Iceberg makes no commit without a change of code, so my files are committed with #commitFilesWithMessage: in this case."
+
+	^ self isShown and: [ repository isModified not and: [ self hasFilesToCommit ] ]
 ]
 
 { #category : 'testing' }
@@ -259,10 +351,11 @@ IndependentFix >> hasPullRequest [
 
 { #category : 'actions' }
 IndependentFix >> hide [
-	"Keep my uncommitted changes, then load the code the repository had without me."
+	"Keep my uncommitted changes, then load the code and the files the repository had without me."
 
-	self checkNoFileWouldBeLost.
 	self isShown ifTrue: [ self keepChanges ].
+	self checkNoFileWouldBeLost.
+	self isShown ifTrue: [ self unloadFiles ].
 	repository discardChanges.
 	self checkout: startCommit.
 	isLoaded := false
@@ -277,6 +370,24 @@ IndependentFix >> initialize [
 	shownCommits := #(  ).
 	notes := ''.
 	pictures := #(  )
+]
+
+{ #category : 'private' }
+IndependentFix >> installFiles: aDictionary [
+	"The files are staged, so that the next commit takes them, made from Iceberg or not."
+
+	aDictionary keysAndValuesDo: [ :name :contents |
+		| file |
+		file := repository location resolve: name.
+		contents
+			ifNil: [ file ensureDelete ]
+			ifNotNil: [
+				file parent ensureCreateDirectory.
+				file binaryWriteStreamDo: [ :stream |
+					stream
+						truncate;
+						nextPutAll: contents ] ] ].
+	self stageFiles: aDictionary keys
 ]
 
 { #category : 'private' }
@@ -325,29 +436,54 @@ IndependentFix >> isShown [
 
 { #category : 'actions' }
 IndependentFix >> keepChanges [
-	"Keep the uncommitted code of the image in the last commit shown."
+	"Keep the uncommitted code of the image and the staged files of the clone in the last commit shown."
 
-	| commit before |
+	| commit fileNames |
 	self noticeCommits.
 	commit := shownCommits last.
 	commit isCommitted ifTrue: [ ^ self ].
-	before := self snapshotsOf: shownCommits allButLast.
+	fileNames := self shownFileNames
+		             addAll: self stagedFileNames;
+		             yourself.
 	commit forgetChanges.
+	self keepCodeIn: commit.
+	self keepFiles: fileNames in: commit
+]
+
+{ #category : 'private' }
+IndependentFix >> keepCodeIn: aCommit [
+
+	| before |
+	before := self snapshotsOf: shownCommits allButLast.
 	((repository modifiedPackages collect: [ :package | package name ] as: Set)
 		 addAll: before keys;
-		 yourself) do: [ :name | commit changePackageNamed: name from: (before at: name ifAbsent: [ self committedSnapshotOf: name ]) to: (MCPackage named: name) snapshot ]
+		 yourself) do: [ :name | aCommit changePackageNamed: name from: (before at: name ifAbsent: [ self committedSnapshotOf: name ]) to: (MCPackage named: name) snapshot ]
+]
+
+{ #category : 'private' }
+IndependentFix >> keepFiles: aCollectionOfNames in: aCommit [
+
+	| before |
+	before := self filesOf: shownCommits allButLast.
+	aCollectionOfNames do: [ :name | aCommit changeFileNamed: name from: (before at: name ifAbsent: [ self committedContentsOf: name ]) to: (self contentsOf: name) ]
 ]
 
 { #category : 'private' }
 IndependentFix >> loadShownCommits [
-	"Each commit is merged with the code that comes before it now, because the user can have corrected this code."
+	"Each commit is merged with the code and the files that come before it now, because the user can have corrected them."
 
-	| snapshots |
+	| snapshots files |
 	snapshots := Dictionary new.
+	files := Dictionary new.
 	shownCommits do: [ :commit |
-			commit rebaseOn: [ :name | snapshots at: name ifAbsent: [ self committedSnapshotOf: name ] ].
-			snapshots addAll: commit snapshots ].
-	self installSnapshots: snapshots
+		commit
+			rebaseOn: [ :name | snapshots at: name ifAbsent: [ self committedSnapshotOf: name ] ];
+			rebaseFilesOn: [ :name | files at: name ifAbsent: [ self committedContentsOf: name ] ].
+		snapshots addAll: commit snapshots.
+		files addAll: commit files ].
+	self
+		installSnapshots: snapshots;
+		installFiles: files
 ]
 
 { #category : 'accessing' }
@@ -361,6 +497,17 @@ IndependentFix >> message: aString [
 	"Correct the message of the commit to review. Send #message: to one of my commits to correct another one."
 
 	self commitToReview message: aString
+]
+
+{ #category : 'private' }
+IndependentFix >> neighborOf: aCommit [
+	"The commit before, because its code is loaded already, or the one after for the first commit."
+
+	| index |
+	index := commits indexOf: aCommit.
+	^ commits at: (index = 1
+		   ifTrue: [ 2 ]
+		   ifFalse: [ index - 1 ])
 ]
 
 { #category : 'accessing' }
@@ -383,6 +530,7 @@ IndependentFix >> noticeCommits [
 	self isShown ifFalse: [ ^ self ].
 	repository isModified ifTrue: [ ^ shownCommits do: [ :commit | commit bePending ] ].
 	self branch commit id = baseCommit id ifTrue: [ ^ self ].
+	self hasFilesToCommit ifTrue: [ ^ shownCommits do: [ :commit | commit bePending ] ].
 	shownCommits do: [ :commit | commit beCommitted ].
 	shownCommits := { shownCommits last }
 ]
@@ -470,11 +618,53 @@ IndependentFix >> pullRequestUrl [
 	^ pullRequestUrl
 ]
 
+{ #category : 'private' }
+IndependentFix >> quote: aFileName [
+	"Between simple quotes, the shell reads all the characters as they are, except the simple quote."
+
+	^ '''' , (aFileName copyReplaceAll: '''' with: '''\''''') , ''''
+]
+
+{ #category : 'private' }
+IndependentFix >> readFile: aFile [
+
+	^ aFile exists
+		  ifTrue: [ aFile binaryReadStreamDo: [ :stream | stream upToEnd ] ]
+		  ifFalse: [ nil ]
+]
+
+{ #category : 'private' }
+IndependentFix >> refuseToLose: aCollectionOfFileNames [
+
+	aCollectionOfFileNames ifEmpty: [ ^ self ].
+	IndependentFixError signal:
+		(String cr join: { ('This would lose changes made outside of the image in ' , repository name , '. Commit or stash these files first, or stage them if they belong to the fix that is shown:') }
+			 , aCollectionOfFileNames asArray sorted)
+]
+
 { #category : 'accessing' }
 IndependentFix >> remote [
 	"The remote to push my branch to, unless the user chooses another one."
 
 	^ self branch hasUpstream ifTrue: [ self branch upstream remote ] ifFalse: [ repository origin ]
+]
+
+{ #category : 'actions' }
+IndependentFix >> removeCommit: aCommit [
+	"Forget a prepared commit and its code, such as the one of a cleaning that changed nothing. The commits after it stay, without its code."
+
+	| commitToShow |
+	(commits includes: aCommit) ifFalse: [ IndependentFixError signal: 'This commit is not in ' , branchName ].
+	self noticeCommits.
+	aCommit isCommitted ifTrue: [ IndependentFixError signal: '"' , aCommit title , '" is made already. Remove it with git.' ].
+	commits size = 1 ifTrue: [ IndependentFixError signal: branchName , ' needs at least one commit. Hide the fix and remove it from the fixes instead.' ].
+	self isShown ifFalse: [ ^ commits remove: aCommit ].
+	self keepChanges.
+	commitToShow := shownCommits last = aCommit
+		                ifTrue: [ self neighborOf: aCommit ]
+		                ifFalse: [ shownCommits last ].
+	commits remove: aCommit.
+	self showCommit: commitToShow
 ]
 
 { #category : 'private' }
@@ -511,21 +701,31 @@ IndependentFix >> show [
 
 { #category : 'actions' }
 IndependentFix >> showCommit: aCommit [
-	"Load the code of one of my commits, over the ones before it that are not committed yet, to write or correct it."
+	"Load the code and the files of one of my commits, over the ones before it that are not committed yet, to write or correct it."
 
 	self isShown
 		ifTrue: [
-				self keepChanges.
-				repository isModified ifTrue: [ self unloadChanges ] ]
+			self keepChanges.
+			repository isModified ifTrue: [ self unloadChanges ].
+			self unloadFiles ]
 		ifFalse: [
-				self class fixes do: [ :fix | (fix repository = repository and: [ fix isShown ]) ifTrue: [ fix hide ] ].
-				self checkNoCodeWouldBeLost.
-				self isCheckedOut ifFalse: [
-						self checkNoFileWouldBeLost.
-						self checkout: self branch ] ].
+			self class fixes do: [ :fix | (fix repository = repository and: [ fix isShown ]) ifTrue: [ fix hide ] ].
+			self checkNoCodeWouldBeLost.
+			self isCheckedOut
+				ifTrue: [ self refuseToLose: (self changedFiles keys asSet intersection: (self filesOf: self pendingCommits) keys) ]
+				ifFalse: [
+					self checkNoFileWouldBeLost.
+					self checkout: self branch ] ].
 	self beShowing: (self pendingCommitsUpTo: aCommit).
 	self loadShownCommits.
 	isLoaded := true
+]
+
+{ #category : 'private' }
+IndependentFix >> shownFileNames [
+	"The files of the commits that are shown and not made yet."
+
+	^ shownCommits flatCollect: [ :commit | commit fileNames ] as: Set
 ]
 
 { #category : 'private' }
@@ -535,6 +735,28 @@ IndependentFix >> snapshotsOf: someCommits [
 	snapshots := Dictionary new.
 	someCommits do: [ :commit | snapshots addAll: commit snapshots ].
 	^ snapshots
+]
+
+{ #category : 'private' }
+IndependentFix >> stageCorrectedFiles [
+	"The user can correct a file without staging it. The second letter of git is for what is not staged."
+
+	self stageFiles: ((self changedFiles associations select: [ :file | self shownFileNames includes: file key ])
+		 reject: [ :file | file value last = Character space ]
+		 thenCollect: #key)
+]
+
+{ #category : 'private' }
+IndependentFix >> stageFiles: aCollectionOfNames [
+	"Some of them can be ignored by git."
+
+	self gitOnFiles: aCollectionOfNames do: 'add --all --force'
+]
+
+{ #category : 'private' }
+IndependentFix >> stagedFileNames [
+
+	^ (self changedFiles associations select: [ :file | file value first ~= Character space ]) collect: #key
 ]
 
 { #category : 'initialization' }
@@ -566,6 +788,18 @@ IndependentFix >> unloadChanges [
 
 	repository discardChanges.
 	self removePackagesMissingFrom: self branch commit packageNames
+]
+
+{ #category : 'private' }
+IndependentFix >> unloadFiles [
+	"Come back to the files of the last commit of my branch. They must be kept before."
+
+	| names addedNames |
+	names := self shownFileNames.
+	addedNames := names select: [ :name | (self committedContentsOf: name) isNil ].
+	self gitOnFiles: addedNames do: 'rm --cached --force --quiet --ignore-unmatch'.
+	addedNames do: [ :name | (repository location resolve: name) ensureDelete ].
+	self gitOnFiles: (names copyWithoutAll: addedNames) do: 'checkout --quiet HEAD'
 ]
 
 { #category : 'actions' }

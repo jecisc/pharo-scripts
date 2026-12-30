@@ -1,5 +1,5 @@
 "
-I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one, and open a pull request for each. For the selected fix, my first button checks out its branch, loads its commit to review and opens the commit window of Iceberg with the suggested message. When the user makes this commit, the next one of the fix opens by itself, unless the user requested a change. Once all are made, my last button opens the pull request window of Iceberg with the suggested title and description. The pictures of this description are added once the pull request is open.
+I list the fixes of the current review, held by `IndependentFix class>>#fixes`, so that the user can review and commit them one by one, and open a pull request for each. For the selected fix, my first button checks out its branch, loads its commit to review and opens the commit window of Iceberg with the suggested message, or an `IndependentFixFilesPresenter` when the commit changes no code. When the user makes this commit, the next one of the fix opens by itself, unless the user requested a change. Once all are made, my last button opens the pull request window of Iceberg with the suggested title and description. The pictures of this description are added once the pull request is open.
 
 Only one commit window is open at a time, because such a window commits on the branch that is checked out when the user presses its button.
 
@@ -18,9 +18,10 @@ Nothing is pushed until the user confirms the pull request window.
 - **messageText** (`SpTextPresenter`): the message of the commit to review.
 - **notesText** (`SpTextPresenter`): the notes of the fix, its change requests and the corrections that the commit overwrites.
 - **showButton** (`SpButtonPresenter`): shows the selected fix.
+- **filesButton** (`SpButtonPresenter`): shows the files of the commit that the window of Iceberg does not show. Only enabled when the selected fix is shown and has some.
 - **changeRequestButton** (`SpButtonPresenter`): asks what to change in the commit to review.
 - **pullRequestButton** (`SpButtonPresenter`): opens the pull request of the selected fix. Only enabled when all its commits are made and it has no pull request.
-- **commitBrowser** (`IceTipCommitBrowser`): the commit window of the last fix shown, nil once it is closed.
+- **commitWindow** (`IceTipCommitBrowser` or `IndependentFixFilesPresenter`): the commit window of the last fix shown, nil once it is closed.
 "
 Class {
 	#name : 'IndependentFixesPresenter',
@@ -32,7 +33,8 @@ Class {
 		'showButton',
 		'changeRequestButton',
 		'pullRequestButton',
-		'commitBrowser'
+		'commitWindow',
+		'filesButton'
 	],
 	#category : 'PharoSettings-Scripts-FixesReview',
 	#package : 'PharoSettings-Scripts',
@@ -47,20 +49,20 @@ IndependentFixesPresenter class >> open [
 ]
 
 { #category : 'private' }
-IndependentFixesPresenter >> closeCommitBrowser [
+IndependentFixesPresenter >> closeCommitWindow [
 	"The variable is emptied first, because closing the window after a commit shows the next commit."
 
-	| browser |
-	browser := commitBrowser.
-	commitBrowser := nil.
-	browser ifNotNil: [ browser withWindowDo: [ :window | window close ] ]
+	| presenter |
+	presenter := commitWindow.
+	commitWindow := nil.
+	presenter ifNotNil: [ presenter withWindowDo: [ :window | window close ] ]
 ]
 
 { #category : 'private' }
-IndependentFixesPresenter >> commitBrowserClosedOn: aFix [
-	"Iceberg closes the window when nothing is left to commit, before it pushes or saves the image as the user can ask. The next commit waits for the end of this."
+IndependentFixesPresenter >> commitWindowClosedOn: aFix [
+	"The window closes when nothing is left to commit, before Iceberg pushes or saves the image as the user can ask. The next commit waits for the end of this."
 
-	commitBrowser := nil.
+	commitWindow := nil.
 	self refreshFixes.
 	aFix isReadyForNextCommit ifTrue: [ self application defer: [ self showFix: aFix ] ]
 ]
@@ -71,15 +73,22 @@ IndependentFixesPresenter >> defaultLayout [
 	^ SpBoxLayout newTopToBottom
 		  spacing: 5;
 		  add: (SpPanedLayout newTopToBottom
-				   positionOfSlider: 55 percent;
-				   add: fixesTable;
-				   add: messageText;
-				   yourself);
+			   positionOfSlider: 55 percent;
+			   add: fixesTable;
+			   add: messageText;
+			   yourself);
 		  add: notesText withConstraints: [ :constraints | constraints height: 90 ];
 		  add: showButton expand: false;
+		  add: filesButton expand: false;
 		  add: changeRequestButton expand: false;
 		  add: pullRequestButton expand: false;
 		  yourself
+]
+
+{ #category : 'accessing' }
+IndependentFixesPresenter >> filesButton [
+
+	^ filesButton
 ]
 
 { #category : 'accessing' }
@@ -108,18 +117,18 @@ IndependentFixesPresenter >> initializePresenters [
 
 	fixesTable := self newTable
 		              addColumn: ((SpStringTableColumn title: 'Project' evaluated: [ :fix | fix repository name ])
-				               width: 90;
-				               yourself);
+			               width: 90;
+			               yourself);
 		              addColumn: ((SpStringTableColumn title: 'Branch' evaluated: #branchName)
-				               width: 180;
-				               yourself);
+			               width: 180;
+			               yourself);
 		              addColumn: ((SpStringTableColumn title: 'Commit' evaluated: #progress)
-				               width: 60;
-				               yourself);
+			               width: 60;
+			               yourself);
 		              addColumn: (SpStringTableColumn title: 'Commit subject' evaluated: #title);
 		              addColumn: ((SpStringTableColumn title: 'State' evaluated: #state)
-				               width: 120;
-				               yourself);
+			               width: 120;
+			               yourself);
 		              yourself.
 	messageText := self newText
 		               beNotEditable;
@@ -132,6 +141,11 @@ IndependentFixesPresenter >> initializePresenters [
 		              label: 'Check out the branch and open the commit window';
 		              action: [ self showSelectedFix ];
 		              yourself.
+	filesButton := self newButton
+		               label: 'See the files of the commit';
+		               help: 'The commit window of Iceberg shows only the code of the loaded packages. The other files go in the same commit.';
+		               action: [ self openFilesOfSelectedFix ];
+		               yourself.
 	changeRequestButton := self newButton
 		                       label: 'Request a change';
 		                       help: 'Write what to change in this commit. The next commit is not shown until the request is handled. An empty text removes the request.';
@@ -188,9 +202,10 @@ IndependentFixesPresenter >> notesOf: aFix [
 	| commit |
 	commit := aFix commitToReview.
 	^ String cr join: (Array streamContents: [ :stream |
-				   aFix notes ifNotEmpty: [ :notes | stream nextPut: notes ].
-				   (aFix commits select: [ :aCommit | aCommit hasChangeRequest ]) do: [ :aCommit | stream nextPut: 'Change requested in "' , aCommit title , '": ' , aCommit changeRequest ].
-				   commit conflicts ifNotEmpty: [ :conflicts | stream nextPut: 'This commit overwrites what was corrected before it. Check: ' , (', ' join: conflicts sorted) ] ])
+		   aFix notes ifNotEmpty: [ :notes | stream nextPut: notes ].
+		   (aFix commits select: [ :aCommit | aCommit hasChangeRequest ]) do: [ :aCommit | stream nextPut: 'Change requested in "' , aCommit title , '": ' , aCommit changeRequest ].
+		   commit fileNames ifNotEmpty: [ :names | stream nextPut: 'This commit also changes files that the window of Iceberg does not show: ' , (', ' join: names) ].
+		   commit conflicts ifNotEmpty: [ :conflicts | stream nextPut: 'This commit overwrites what was corrected before it. Check: ' , (', ' join: conflicts sorted) ] ])
 ]
 
 { #category : 'accessing' }
@@ -200,17 +215,34 @@ IndependentFixesPresenter >> notesText [
 ]
 
 { #category : 'private' }
-IndependentFixesPresenter >> openCommitBrowserOn: aFix [
+IndependentFixesPresenter >> openCommitWindow: aPresenter of: aFix [
 
-	| browser |
-	browser := IceTipCommitBrowser onRepository: aFix repository.
-	browser commentPanel commentText text: aFix message.
-	commitBrowser := browser.
-	browser asWindow
+	commitWindow := aPresenter.
+	aPresenter asWindow
 		initialExtent: 1300 @ 850;
 		initialPosition: 680 @ 60;
-		whenClosedDo: [ commitBrowser == browser ifTrue: [ self commitBrowserClosedOn: aFix ] ];
+		whenClosedDo: [ commitWindow == aPresenter ifTrue: [ self commitWindowClosedOn: aFix ] ];
 		open
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> openCommitWindowOn: aFix [
+	"Iceberg makes no commit when only files are changed."
+
+	aFix hasOnlyFilesToCommit
+		ifTrue: [ self openCommitWindow: (IndependentFixFilesPresenter on: aFix) of: aFix ]
+		ifFalse: [
+			| browser |
+			browser := IceTipCommitBrowser onRepository: aFix repository.
+			browser commentPanel commentText text: aFix message.
+			self openCommitWindow: browser of: aFix ]
+]
+
+{ #category : 'actions' }
+IndependentFixesPresenter >> openFilesOfSelectedFix [
+	"The commit window of Iceberg stays open, because it makes the commit when some code changes too."
+
+	(IndependentFixFilesPresenter on: fixesTable selectedItem) open
 ]
 
 { #category : 'actions' }
@@ -268,12 +300,13 @@ IndependentFixesPresenter >> requestChange: aString [
 IndependentFixesPresenter >> selectedFixChangedTo: aFix [
 
 	messageText text: (aFix
-			 ifNil: [ '' ]
-			 ifNotNil: [ aFix message ]).
+		 ifNil: [ '' ]
+		 ifNotNil: [ aFix message ]).
 	notesText text: (aFix
-			 ifNil: [ '' ]
-			 ifNotNil: [ self notesOf: aFix ]).
+		 ifNil: [ '' ]
+		 ifNotNil: [ self notesOf: aFix ]).
 	showButton enabled: aFix isNotNil.
+	filesButton enabled: (aFix isNotNil and: [ aFix hasFilesToShow ]).
 	changeRequestButton enabled: aFix isNotNil.
 	pullRequestButton enabled: (aFix isNotNil and: [ aFix canOpenPullRequest ])
 ]
@@ -288,15 +321,15 @@ IndependentFixesPresenter >> showButton [
 IndependentFixesPresenter >> showFix: aFix [
 	"Close the previous commit window first, because it would commit on the branch that is checked out now."
 
-	self closeCommitBrowser.
+	self closeCommitWindow.
 	[ aFix show ]
 		on: IndependentFixError
 		do: [ :error |
-				self refreshFixes.
-				^ self informFailure: error messageText titled: 'The fix cannot be shown' ].
+			self refreshFixes.
+			^ self informFailure: error messageText titled: 'The fix cannot be shown' ].
 	fixesTable selectItem: aFix.
 	self refreshFixes.
-	self openCommitBrowserOn: aFix
+	self openCommitWindowOn: aFix
 ]
 
 { #category : 'actions' }

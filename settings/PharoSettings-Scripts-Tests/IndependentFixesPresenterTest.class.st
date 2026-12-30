@@ -27,6 +27,41 @@ IndependentFixesPresenterTest >> testChangeRequestIsShown [
 ]
 
 { #category : 'tests' }
+IndependentFixesPresenterTest >> testFilesOfTheCommitAreNamed [
+
+	| presenter |
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	presenter := IndependentFixesPresenter new.
+	self assert: (presenter notesText text asString includesSubstring: 'NOTES.md').
+	self assert: presenter filesButton isEnabled.
+	presenter fixesTable selectItem: secondFix.
+	self assertEmpty: presenter notesText text.
+	self deny: presenter filesButton isEnabled
+]
+
+{ #category : 'tests' }
+IndependentFixesPresenterTest >> testFilesWindowCommitsTheFiles [
+
+	| presenter |
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	presenter := IndependentFixFilesPresenter on: firstFix.
+	self assert: (presenter diffText text asString includesSubstring: '+first').
+	self deny: presenter commitButton isEnabled.
+	self commit: firstFix message.
+	firstFix show.
+	presenter := IndependentFixFilesPresenter on: firstFix.
+	self assert: (presenter diffText text asString includesSubstring: 'New file.md').
+	self assert: presenter messageText text asString equals: 'Second commit'.
+	self assert: presenter commitButton isEnabled.
+	presenter messageText text: 'Corrected'.
+	presenter commit.
+	self assert: firstFix isCommitted.
+	self assert: repository headCommit comment trimBoth equals: 'Corrected'
+]
+
+{ #category : 'tests' }
 IndependentFixesPresenterTest >> testFirstFixIsSelected [
 
 	| presenter |

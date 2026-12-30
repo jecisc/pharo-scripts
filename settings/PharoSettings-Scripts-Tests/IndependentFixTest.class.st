@@ -56,12 +56,42 @@ IndependentFixTest >> commitFirstFix [
 ]
 
 { #category : 'helpers' }
+IndependentFixTest >> commitPackageNotLoaded [
+	"A package that is in the repository but not in the image, such as one for another version of Pharo."
+
+	(folder / 'src' / 'IndependentFix-NotLoaded') asFileReference ensureCreateDirectory.
+	self writeFile: self fileOfPackageNotLoaded contents: 'Package { #name : ''IndependentFix-NotLoaded'' }'.
+	self git: 'add src'.
+	self git: 'commit -m "Add a package"'.
+	#( 'first-fix' 'second-fix' ) do: [ :name | self git: 'branch -f ' , name , ' HEAD' ].
+	self recreateFixes
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> committedContentsOfFile: aName [
+
+	^ self git: 'show "HEAD:' , aName , '"'
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> contentsOfFile: aName [
+
+	^ (folder / aName) asFileReference contents
+]
+
+{ #category : 'helpers' }
 IndependentFixTest >> createClassNamed: aName inPackage: aPackageName [
 
 	((Object << aName)
 		 tag: 'Mock';
 		 package: aPackageName) install.
 	repository workingCopy addPackageNamed: aPackageName
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> fileOfPackageNotLoaded [
+
+	^ 'src/IndependentFix-NotLoaded/package.st'
 ]
 
 { #category : 'helpers' }
@@ -125,6 +155,30 @@ IndependentFixTest >> prepareTwoCommits [
 ]
 
 { #category : 'helpers' }
+IndependentFixTest >> prepareTwoCommitsOfFiles [
+	"The first commit changes the code and a file. The second one changes only files."
+
+	self commitFileOnAllBranches.
+	self recreateFixes.
+	firstFix show.
+	self mock compile: 'first ^ 1'.
+	self stageFile: 'NOTES.md' contents: (String lf join: #( 'first' 'b' 'c' 'd' 'e' 'one' )).
+	firstFix addCommit: 'Second commit'.
+	self stageFile: 'NOTES.md' contents: (String lf join: #( 'first' 'b' 'c' 'd' 'e' 'second' )).
+	self stageFile: 'New file.md' contents: 'new'.
+	firstFix keepChanges
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> recreateFixes [
+	"The fixes know the commit that their branch starts from, so they are made again when the branches move."
+
+	IndependentFix reset.
+	firstFix := self newFixOnBranch: 'first-fix'.
+	secondFix := self newFixOnBranch: 'second-fix'
+]
+
+{ #category : 'helpers' }
 IndependentFixTest >> repositoryName [
 
 	^ 'IndependentFixTestRepository'
@@ -148,6 +202,13 @@ IndependentFixTest >> setUp [
 	#( 'first-fix' 'second-fix' ) do: [ :name | repository createBranch: name inCommit: repository headCommit ].
 	firstFix := self newFixOnBranch: 'first-fix'.
 	secondFix := self newFixOnBranch: 'second-fix'
+]
+
+{ #category : 'helpers' }
+IndependentFixTest >> stageFile: aName contents: aString [
+
+	self writeFile: aName contents: aString.
+	self git: 'add ' , (firstFix quote: aName)
 ]
 
 { #category : 'running' }
@@ -223,6 +284,34 @@ IndependentFixTest >> testChangeRequestStopsTheNextCommit [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testCommitOfFilesOnly [
+
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	self deny: firstFix hasOnlyFilesToCommit.
+	self commit: firstFix message.
+	firstFix show.
+	self assert: firstFix hasOnlyFilesToCommit.
+	firstFix commitFilesWithMessage: (String cr join: #( 'Corrected subject' '' 'A "body" with $HOME' )).
+	self assert: (self git: 'log -1 --format=%B') trimBoth equals: (String lf join: #( 'Corrected subject' '' 'A "body" with $HOME' )).
+	self assert: (self committedContentsOfFile: 'New file.md') equals: 'new'.
+	self assert: firstFix isCommitted.
+	self deny: repository isModified.
+	secondFix show.
+	self deny: (folder / 'New file.md') exists.
+	self assert: firstFix isCommitted
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testCommitOfFilesRefusesToForgetTheCode [
+
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	self should: [ firstFix commitFilesWithMessage: 'Only the files' ] raise: IndependentFixError.
+	self deny: firstFix isCommitted
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testCommitsAreKeptWhenAnotherFixIsShown [
 
 	self prepareTwoCommits.
@@ -263,6 +352,45 @@ IndependentFixTest >> testCorrectionAfterACommitIsToReview [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testEachCommitHasItsFiles [
+
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	self assert: (self contentsOfFile: 'NOTES.md') lines last equals: 'one'.
+	self deny: (folder / 'New file.md') exists.
+	self commit: firstFix message.
+	self assert: firstFix isReadyForNextCommit.
+	firstFix show.
+	self assert: firstFix progress equals: '2/2'.
+	self assert: (self contentsOfFile: 'NOTES.md') lines last equals: 'second'.
+	self assert: (self contentsOfFile: 'New file.md') equals: 'new'
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testFileCorrectedAfterTheCommitIsToReview [
+
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	self commit: firstFix message.
+	self assert: firstFix isReadyForNextCommit.
+	self stageFile: 'NOTES.md' contents: 'forgotten'.
+	self assert: firstFix progress equals: '1/2'
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testFileWithSpecialName [
+
+	firstFix show.
+	self stageFile: 'Été d''hier & $HOME.md' contents: 'new'.
+	secondFix show.
+	self assertEmpty: (self git: 'status --porcelain').
+	firstFix show.
+	self assert: firstFix commits first fileNames asArray equals: { 'Été d''hier & $HOME.md' }.
+	self assert: (self contentsOfFile: 'Été d''hier & $HOME.md') equals: 'new'.
+	self assert: (firstFix diffOfFiles includesSubstring: 'Été')
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testFilesChangedByHandStayBetweenTheCommitsOfAFix [
 
 	self commitFileOnAllBranches.
@@ -295,6 +423,38 @@ IndependentFixTest >> testFixThatAddsAPackage [
 	firstFix show.
 	self assert: (self class environment includesKey: #IndependentFixAddedMock).
 	self deny: repository isModified
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testFixThatChangesAPackageNotLoaded [
+
+	self commitPackageNotLoaded.
+	firstFix show.
+	self deny: (PackageOrganizer default hasPackage: 'IndependentFix-NotLoaded').
+	self stageFile: self fileOfPackageNotLoaded contents: 'changed'.
+	secondFix show.
+	self deny: (self contentsOfFile: self fileOfPackageNotLoaded) equals: 'changed'.
+	firstFix show.
+	self assert: (self contentsOfFile: self fileOfPackageNotLoaded) equals: 'changed'.
+	self assert: firstFix hasOnlyFilesToCommit.
+	firstFix commitFilesWithMessage: firstFix message.
+	self assert: (self committedContentsOfFile: self fileOfPackageNotLoaded) equals: 'changed'.
+	self assert: firstFix isCommitted
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testFixThatRemovesAFile [
+
+	self commitFileOnAllBranches.
+	self recreateFixes.
+	firstFix show.
+	self git: 'rm NOTES.md'.
+	secondFix show.
+	self assert: (self contentsOfFile: 'NOTES.md') equals: 'one'.
+	firstFix show.
+	self deny: (folder / 'NOTES.md') exists.
+	firstFix commitFilesWithMessage: firstFix message.
+	self assert: firstFix isCommitted
 ]
 
 { #category : 'tests' }
@@ -344,6 +504,18 @@ IndependentFixTest >> testNextCommitIsShownAfterACommit [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testNextCommitKeepsTheCorrectionsOfAFile [
+	"The user corrects another line than the one of the second commit, without staging the file."
+
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	self writeFile: 'NOTES.md' contents: (String lf join: #( 'corrected' 'b' 'c' 'd' 'e' 'one' )).
+	firstFix showCommit: firstFix commits last.
+	self assert: (self contentsOfFile: 'NOTES.md') equals: (String lf join: #( 'corrected' 'b' 'c' 'd' 'e' 'second' )).
+	self assertEmpty: firstFix commits last conflicts
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testNextCommitKeepsTheCorrectionsOfTheUser [
 
 	self prepareTwoCommits.
@@ -367,6 +539,17 @@ IndependentFixTest >> testNextCommitTellsWhenItOverwritesACorrection [
 	self assert: (self valueOf: #shared) equals: 2.
 	self assert: firstFix commitToReview conflicts size equals: 1.
 	self assert: (firstFix commitToReview conflicts anyOne includesSubstring: 'shared')
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testNextCommitTellsWhenItOverwritesACorrectionOfAFile [
+
+	self prepareTwoCommitsOfFiles.
+	firstFix show.
+	self writeFile: 'NOTES.md' contents: (String lf join: #( 'first' 'b' 'c' 'd' 'e' 'corrected' )).
+	firstFix showCommit: firstFix commits last.
+	self assert: (self contentsOfFile: 'NOTES.md') lines last equals: 'second'.
+	self assert: firstFix commits last conflicts asArray equals: #( 'NOTES.md' )
 ]
 
 { #category : 'tests' }
@@ -442,6 +625,78 @@ IndependentFixTest >> testPullRequestTextComesFromTheCommitMessage [
 	firstFix message: (String cr join: #( 'Fix the mock' '' 'It was broken.' 'It works.' )).
 	self assert: firstFix pullRequestTitle equals: 'Fix the mock'.
 	self assert: firstFix pullRequestDescription equals: (String cr join: #( 'It was broken.' 'It works.' ))
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testRemoveACommitKeepsTheNextOnes [
+
+	self prepareTwoCommits.
+	firstFix addCommit: 'Third commit'.
+	self mock compile: 'third ^ 3'.
+	firstFix removeCommit: firstFix commits second.
+	self assert: (firstFix commits collect: [ :commit | commit title ] as: Array) equals: #( 'Fix the mock' 'Third commit' ).
+	self assert: (self valueOf: #third) equals: 3.
+	self assert: (self valueOf: #shared) equals: 1.
+	self deny: (self mock includesSelector: #second).
+	self assertEmpty: firstFix commits last conflicts
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testRemoveACommitOfAHiddenFix [
+
+	self prepareTwoCommits.
+	secondFix show.
+	firstFix removeCommit: firstFix commits last.
+	self assert: secondFix isShown.
+	firstFix show.
+	self assert: firstFix progress equals: '1/1'.
+	self deny: (self mock includesSelector: #second)
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testRemoveAnEmptyCommitAfterTheOthersAreMade [
+
+	self commitFirstFix.
+	firstFix addCommit: 'Nothing to change'.
+	firstFix removeCommit: firstFix commits last.
+	self assert: firstFix isCommitted.
+	self assert: (self valueOf: #first) equals: 1
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testRemoveCommitRefusesACommitMadeOrAlone [
+
+	self should: [ firstFix removeCommit: firstFix commits first ] raise: IndependentFixError.
+	self commitFirstFix.
+	firstFix addCommit: 'Second commit'.
+	self should: [ firstFix removeCommit: firstFix commits first ] raise: IndependentFixError.
+	self should: [ firstFix removeCommit: secondFix commits first ] raise: IndependentFixError.
+	self assert: firstFix commits size equals: 2
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testRemoveTheFirstCommit [
+
+	self prepareTwoCommits.
+	firstFix show.
+	firstFix removeCommit: firstFix commits first.
+	self assert: firstFix title equals: 'Second commit'.
+	self assert: (self valueOf: #second) equals: 2.
+	self deny: (self mock includesSelector: #first)
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testRemoveTheLastCommit [
+
+	self prepareTwoCommits.
+	firstFix removeCommit: firstFix commits last.
+	self assert: firstFix progress equals: '1/1'.
+	self assert: (self valueOf: #first) equals: 1.
+	self assert: (self valueOf: #shared) equals: 1.
+	self deny: (self mock includesSelector: #second).
+	self mock compile: 'more ^ 3'.
+	self commit: firstFix message.
+	self assert: firstFix isCommitted
 ]
 
 { #category : 'tests' }
@@ -560,12 +815,31 @@ IndependentFixTest >> testShowRefusesChangesThatBelongToNoFix [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testShowRefusesStagedFilesThatBelongToNoFix [
+
+	self commitFileOnAllBranches.
+	self recreateFixes.
+	self stageFile: 'NOTES.md' contents: 'two'.
+	self should: [ firstFix show ] raise: IndependentFixError.
+	self assert: (self contentsOfFile: 'NOTES.md') equals: 'two'
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testShowRefusesToLoseAFileOfAPackageNotLoaded [
+	"Iceberg knows the package, but the image cannot write its files again."
+
+	self commitPackageNotLoaded.
+	firstFix show.
+	self writeFile: self fileOfPackageNotLoaded contents: 'changed'.
+	self should: [ secondFix show ] raise: IndependentFixError.
+	self assert: (self contentsOfFile: self fileOfPackageNotLoaded) equals: 'changed'
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testShowRefusesToLoseAFileOfTheClone [
 
 	self commitFileOnAllBranches.
-	IndependentFix reset.
-	firstFix := self newFixOnBranch: 'first-fix'.
-	secondFix := self newFixOnBranch: 'second-fix'.
+	self recreateFixes.
 	firstFix show.
 	self mock compile: 'first ^ 1'.
 	self writeFile: 'NOTES.md' contents: 'two'.
@@ -574,11 +848,9 @@ IndependentFixTest >> testShowRefusesToLoseAFileOfTheClone [
 		raise: IndependentFixError
 		whoseDescriptionIncludes: 'NOTES.md'
 		description: 'The file is not named'.
-	self assert: (folder / 'NOTES.md') contents equals: 'two'.
+	self assert: (self contentsOfFile: 'NOTES.md') equals: 'two'.
 	self assert: firstFix isShown.
-	self assert: (self mock includesSelector: #first).
-	self git: 'add NOTES.md'.
-	self should: [ secondFix show ] raise: IndependentFixError
+	self assert: (self mock includesSelector: #first)
 ]
 
 { #category : 'tests' }
@@ -595,6 +867,25 @@ IndependentFixTest >> testShowWithAnUnknownReferenceCommit [
 	self mock compile: 'first ^ 1'.
 	firstFix hide.
 	self deny: repository isModified
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testStagedFileBelongsToTheFix [
+
+	self commitFileOnAllBranches.
+	self recreateFixes.
+	firstFix show.
+	self mock compile: 'first ^ 1'.
+	self stageFile: 'NOTES.md' contents: 'two'.
+	secondFix show.
+	self assert: (self contentsOfFile: 'NOTES.md') equals: 'one'.
+	self assertEmpty: (self git: 'status --porcelain').
+	firstFix show.
+	self assert: (self contentsOfFile: 'NOTES.md') equals: 'two'.
+	self commit: firstFix message.
+	self assert: firstFix isCommitted.
+	self assert: (self committedContentsOfFile: 'NOTES.md') equals: 'two'.
+	self assertEmpty: (self git: 'status --porcelain')
 ]
 
 { #category : 'tests' }
