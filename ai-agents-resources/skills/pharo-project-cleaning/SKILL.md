@@ -14,7 +14,7 @@ Count the violations of each check after you find them.
 - **Class comments** are one commit for the whole project, however many classes they cover: each one only adds a comment, so they are reviewed together.
 - **Package comments** are one commit for the whole project too, for the same reason.
 
-Plan the list of commits, then apply them one batch at a time (see Rules for working): after each batch, set its commit message in the review window (multiple-independent-fixes-process), and wait for the user's OK before the next batch. Do not commit before that OK.
+Plan the list of commits, then prepare them all, in order, as the commits of one fix on one branch (multiple-independent-fixes-process, section "Several commits in a fix"). The user reviews and commits them one after the other in the review window, which shows the progress, such as 4/6. Use a second branch only for changes that need a pull request of their own.
 
 ## Rules for working
 
@@ -22,7 +22,8 @@ Plan the list of commits, then apply them one batch at a time (see Rules for wor
 - Never commit or open a PR without the user's explicit OK, in that message.
 - Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill.
 - Format each method you change by hand with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Chanel formats the methods it rewrites. Do not reformat a method whose code did not update. A change of whitespace or of the final period alone is a reformat, not a code update: never recompile a method only for that. Moving a method to another protocol does not update its code either.
-- Work in batches, one commit at a time. Apply the changes of one commit only in the image, and set its commit message in the review window. Wait for the user to validate it before you start the next batch. Never apply several big checks, or several commits of one check, before the user has validated the previous one.
+- Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, the tests, `fix keepChanges`, then save the image. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
+- When the user requests a change in a commit, correct this commit (section "Requested changes" of multiple-independent-fixes-process): the commits after it follow.
 
 ## Checklist
 
@@ -60,7 +61,7 @@ Version 3.2 or later is needed. If the class `ChanelUnusedVariablesCleaner` is m
 
 ### Run a group
 
-Find the oldest Pharo version the project supports (its CI, its README or its baseline): Chanel then avoids the messages this version does not have. With the fix of the batch shown, run one group:
+Find the oldest Pharo version the project supports (its CI, its README or its baseline): Chanel then avoids the messages this version does not have. With the commit of the batch added, run one group:
 
 ```smalltalk
 | packages |
