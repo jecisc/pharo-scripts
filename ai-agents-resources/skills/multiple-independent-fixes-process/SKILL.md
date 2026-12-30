@@ -15,7 +15,7 @@ The classes of the user's settings (`~/Library/Preferences/pharo/settings`, pack
 - `IndependentFixCommit`: a prepared commit of a fix, with its message, its code and the change that the user requests in it.
 - `IndependentFixesPresenter`: the review window. It shows the progress of each fix (4/6), its state and its notes. When the user makes a commit, the next one of the fix opens by itself, unless a change is requested. `IndependentFixesPresenter open` opens it. It is also in the scripts of the image.
 
-Read their class comments before using them. An image made before these classes existed does not have them: run `repository_reload` on the repository `pharo` located at `~/Library/Preferences/pharo`. Check first that the image holds no change of its own in this repository, because the reload replaces them, and no review in progress (`IndependentFix fixes`): the fixes made with an older version of the classes do not work anymore.
+Read their class comments before using them. An image can have an old version of them, even a new image: see [Check the review classes](#check-the-review-classes).
 
 ## 1. Set the list
 
@@ -36,6 +36,18 @@ Name the branches after the change, such as `fix-link-adapter`.
 ## 3. Prepare the image
 
 Create one image for the review, not disposable, with `display: interactive`, and from a template that has the projects loaded when there is one. The user will commit from it, so it must hold nothing else in these repositories.
+
+### Check the review classes
+
+Do it before you create the first fix, also in an image made today, because it can be the copy of an older one. Call `repository_change_list` on the repository `pharo` located at `~/Library/Preferences/pharo`:
+
+- No uncommitted changes: the classes are the current ones. Go on.
+- The image refers to another commit than HEAD: the classes can be old. Run `repository_reload` on this repository, then call `repository_change_list` again: it must report no difference.
+- The image refers to HEAD but some packages differ: they are changes made in this image or in the files. Ask the user.
+
+In an image that you did not just create, the reload can destroy work. Check these two things first, and ask the user if one is not empty: `repository modifiedPackages` of this repository in Iceberg, which are the changes made in the image, and `IndependentFix fixes`, because the fixes made with an older version of the classes do not work anymore.
+
+### Point to the clones
 
 In Iceberg, each repository must point to the user's clone, not to a copy in `pharo-local/iceberg`. Change it with `repository location: aFileReference`, or register the clone if it is missing. Then check out the base in Iceberg, so that the image holds the code that the branches start from. `repository_change_list` must report no difference before you go on: `show` refuses a repository with changes that belong to no fix.
 
