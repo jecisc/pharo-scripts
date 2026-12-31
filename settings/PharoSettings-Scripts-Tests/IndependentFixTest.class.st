@@ -588,6 +588,17 @@ IndependentFixTest >> testOpenPullRequestPushesTheBranchOfTheFix [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testOpenPullRequestTellsWhyThePushFails [
+
+	repository addRemote: ((IceGitRemote url: 'file:///this/repository/does/not/exist')
+			 name: 'origin';
+			 yourself).
+	self commitFirstFix.
+	self should: [ firstFix openPullRequest: (self newPullRequestThatDoes: [ self fail: 'The branch is not pushed' ]) ] raise: IndependentFixError.
+	self assert: firstFix canOpenPullRequest
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testPartialCommitStaysOnTheSameCommit [
 
 	self prepareTwoCommits.

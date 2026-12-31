@@ -7,6 +7,7 @@ Nothing is pushed until the user confirms the pull request window.
 
 ## Implementation Notes
 
+- What needs the network runs in another process than the interface, so that a slow network does not freeze the image. This process changes the interface only with `defer:`.
 - The notes stay visible when they are empty, because the text widget of Morphic does not get its height back after it was hidden.
 - The table has a copy of the fixes, because they can be removed while I am open. I read them again when my window gets the focus.
 
@@ -46,6 +47,14 @@ IndependentFixesPresenter class >> open [
 
 	<script>
 	^ self new open
+]
+
+{ #category : 'private' }
+IndependentFixesPresenter >> addPicturesToPullRequestOf: aFix [
+
+	[ aFix addPicturesToPullRequest ]
+		on: Error
+		do: [ :error | self defer: [ self informFailure: error messageText titled: 'The pull request is open without its pictures' ] ]
 ]
 
 { #category : 'private' }
@@ -98,6 +107,25 @@ IndependentFixesPresenter >> fixesTable [
 ]
 
 { #category : 'private' }
+IndependentFixesPresenter >> inBackground: aBlock describedBy: aString of: aFix [
+	"Run what needs the network out of the process of the interface, so that a slow network does not freeze the image. The table shows the description as the state of the fix until the end.
+	The useful part of an error of GitHub is in its body, for example that the branch already has a pull request."
+
+	aFix networkTask: aString.
+	self refreshFixes.
+	[
+		[
+			[
+				aBlock
+					on: IceGitHubError
+					do: [ :error | self informPullRequestFailure: error messageText , String cr , error messageBody ] ]
+				on: IceError , NetworkError , IndependentFixError
+				do: [ :error | self informPullRequestFailure: error description ] ] ensure: [
+				aFix networkTask: nil.
+				self defer: [ self refreshFixes ] ] ] forkNamed: 'Independent fixes: ' , aString
+]
+
+{ #category : 'private' }
 IndependentFixesPresenter >> informFailure: aString titled: aTitle [
 
 	self application newInform
@@ -108,8 +136,9 @@ IndependentFixesPresenter >> informFailure: aString titled: aTitle [
 
 { #category : 'private' }
 IndependentFixesPresenter >> informPullRequestFailure: aString [
+	"I am called out of the process of the interface."
 
-	self informFailure: aString titled: 'The pull request is not open'
+	self defer: [ self informFailure: aString titled: 'The pull request is not open' ]
 ]
 
 { #category : 'initialization' }
@@ -247,19 +276,14 @@ IndependentFixesPresenter >> openFilesOfSelectedFix [
 
 { #category : 'actions' }
 IndependentFixesPresenter >> openPullRequest: aPullRequestDefinition of: aFix [
-	"The useful part of an error of GitHub is in its body, for example that the branch already has a pull request."
 
-	[
-		[ aFix openPullRequest: aPullRequestDefinition ]
-			on: IceGitHubError
-			do: [ :error | ^ self informPullRequestFailure: error messageText , String cr , error messageBody ] ]
-		on: IceError
-		do: [ :error | ^ self informPullRequestFailure: error description ].
-	self refreshFixes.
-	[ aFix addPicturesToPullRequest ]
-		on: Error
-		do: [ :error | self informFailure: error messageText titled: 'The pull request is open without its pictures' ].
-	WebBrowser openOn: aFix pullRequestUrl
+	self
+		inBackground: [
+				aFix openPullRequest: aPullRequestDefinition.
+				self addPicturesToPullRequestOf: aFix.
+				WebBrowser openOn: aFix pullRequestUrl ]
+		describedBy: 'opening the pull request'
+		of: aFix
 ]
 
 { #category : 'accessing' }
@@ -353,10 +377,19 @@ IndependentFixesPresenter >> writeChangeRequest [
 
 { #category : 'actions' }
 IndependentFixesPresenter >> writePullRequestOfSelectedFix [
-	"Nothing is pushed until the user confirms the window."
+	"Nothing is pushed until the user confirms the window. The window asks GitHub for the branches when it is created."
 
-	(self newPullRequestPresenterFor: fixesTable selectedItem) asModalWindow
-		initialExtent: 900 @ 700;
-		centeredRelativeTo: self window;
-		open
+	| fix |
+	fix := fixesTable selectedItem.
+	self
+		inBackground: [
+				| presenter |
+				presenter := self newPullRequestPresenterFor: fix.
+				self defer: [
+						presenter asModalWindow
+							initialExtent: 900 @ 700;
+							centeredRelativeTo: self window;
+							open ] ]
+		describedBy: 'asking GitHub for the branches'
+		of: fix
 ]

@@ -114,6 +114,43 @@ IndependentFixesPresenterTest >> testProgressOfTheCommitsIsShown [
 ]
 
 { #category : 'tests' }
+IndependentFixesPresenterTest >> testPullRequestCanBeOpenedAgainAfterAnError [
+
+	| presenter |
+	self addRemote.
+	self commitFirstFix.
+	presenter := IndependentFixesPresenterMock new.
+	presenter inBackground: [ ConnectionTimedOut signal: 'GitHub does not answer' ] describedBy: 'opening the pull request' of: firstFix.
+
+	self waitForNetworkTaskOf: firstFix.
+	self assert: firstFix canOpenPullRequest.
+	self assert: (presenter failure includesSubstring: 'GitHub does not answer')
+]
+
+{ #category : 'tests' }
+IndependentFixesPresenterTest >> testPullRequestIsOpenedInTheBackground [
+
+	| presenter answer |
+	self addRemote.
+	self commitFirstFix.
+	presenter := IndependentFixesPresenter new.
+	answer := Semaphore new.
+	presenter
+		inBackground: [
+				firstFix openPullRequest: (self newPullRequestThatDoes: [
+							 answer wait.
+							 { ('html_url' -> 'https://example.com/pull/1') } asDictionary ]) ]
+		describedBy: 'opening the pull request'
+		of: firstFix.
+
+	self assert: firstFix state equals: 'opening the pull request'.
+	self deny: firstFix canOpenPullRequest.
+	answer signal.
+	self waitForNetworkTaskOf: firstFix.
+	self assert: firstFix state equals: 'pull request open'
+]
+
+{ #category : 'tests' }
 IndependentFixesPresenterTest >> testPullRequestNeedsACommit [
 
 	| presenter |
@@ -148,4 +185,13 @@ IndependentFixesPresenterTest >> testRefreshKeepsTheSelectedFix [
 	IndependentFix fixes remove: firstFix.
 	presenter refreshFixes.
 	self assert: presenter fixesTable selectedItem equals: secondFix
+]
+
+{ #category : 'helpers' }
+IndependentFixesPresenterTest >> waitForNetworkTaskOf: aFix [
+
+	| deadline |
+	deadline := DateAndTime now + 10 seconds.
+	[ aFix networkTask isNotNil and: [ DateAndTime now < deadline ] ] whileTrue: [ 20 milliSeconds wait ].
+	self assert: aFix networkTask isNil
 ]

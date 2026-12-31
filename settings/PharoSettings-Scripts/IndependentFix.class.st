@@ -36,6 +36,7 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 - **pullRequestTitle** (`String`): the suggested title of my pull request. Nil when it is the subject of my first commit.
 - **pullRequestDescription** (`String`): the suggested description of my pull request. Nil when it comes from the messages of my commits.
 - **pullRequestUrl** (`String`): the address of my pull request. Nil until it is opened from the review.
+- **networkTask** (`String`): what `IndependentFixesPresenter` does for me on the network, shown as my state. Nil when it does nothing.
 - **pictures** (`Collection of FileReference`): the pictures that my description shows, all in the same directory. The description names them with a line such as `![After](./after.png)`. Empty when it shows none.
 
 ### Class instance variables
@@ -57,7 +58,8 @@ Class {
 		'pullRequestTitle',
 		'pullRequestDescription',
 		'pullRequestUrl',
-		'pictures'
+		'pictures',
+		'networkTask'
 	],
 	#classInstVars : [
 		'fixes'
@@ -117,20 +119,18 @@ IndependentFix >> addCommit: aMessage [
 IndependentFix >> addPicturesToPullRequest [
 	"GitHub takes a picture only for a pull request that exists, and only from its command line tool. This tool writes the address of each picture in place of its name in the description. The user can have removed some from the description."
 
-	| shownPictures directory descriptionFile command result |
+	| shownPictures directory descriptionFile command |
 	shownPictures := pictures select: [ :picture | pullRequestDescription includesSubstring: picture basename ].
 	shownPictures ifEmpty: [ ^ self ].
 	directory := shownPictures first parent.
 	descriptionFile := directory / 'pull-request-description.md'.
 	command := String streamContents: [ :stream |
-		           stream << 'cd "' << directory fullName << '" && gh pr edit ' << pullRequestUrl << ' --body-file ' << descriptionFile basename.
-		           shownPictures do: [ :picture | stream << ' --attach "./' << picture basename << '"' ].
-		           stream << ' 2>&1 && echo sent' ].
+			           stream << 'cd "' << directory fullName << '" && gh pr edit ' << pullRequestUrl << ' --body-file ' << descriptionFile basename.
+			           shownPictures do: [ :picture | stream << ' --attach "./' << picture basename << '"' ] ].
 	descriptionFile
 		ensureDelete;
 		writeStreamDo: [ :stream | stream << pullRequestDescription withUnixLineEndings ].
-	result := [ LibC resultOfCommand: command ] ensure: [ descriptionFile ensureDelete ].
-	(result trimRight endsWith: 'sent') ifFalse: [ self error: result ]
+	[ (BackgroundCommand line: command) run ] ensure: [ descriptionFile ensureDelete ]
 ]
 
 { #category : 'private' }
@@ -164,7 +164,7 @@ IndependentFix >> branchName: aString [
 { #category : 'testing' }
 IndependentFix >> canOpenPullRequest [
 
-	^ self hasPullRequest not and: [ self isCommitted ]
+	^ self hasPullRequest not and: [ self isCommitted and: [ networkTask isNil ] ]
 ]
 
 { #category : 'private' }
@@ -511,6 +511,18 @@ IndependentFix >> neighborOf: aCommit [
 ]
 
 { #category : 'accessing' }
+IndependentFix >> networkTask [
+
+	^ networkTask
+]
+
+{ #category : 'accessing' }
+IndependentFix >> networkTask: aString [
+
+	networkTask := aString
+]
+
+{ #category : 'accessing' }
 IndependentFix >> notes [
 
 	^ notes
@@ -541,7 +553,7 @@ IndependentFix >> openPullRequest: aPullRequestDefinition [
 
 	pullRequestTitle := aPullRequestDefinition title.
 	pullRequestDescription := aPullRequestDefinition body.
-	self branch pushTo: aPullRequestDefinition headRemote.
+	self pushTo: aPullRequestDefinition headRemote.
 	pullRequestUrl := aPullRequestDefinition send at: 'html_url'
 ]
 
@@ -616,6 +628,16 @@ IndependentFix >> pullRequestTitle: aString [
 IndependentFix >> pullRequestUrl [
 
 	^ pullRequestUrl
+]
+
+{ #category : 'private' }
+IndependentFix >> pushTo: aRemote [
+	"Iceberg pushes in the only thread of the image, and without a time limit: with a slow network, the whole image is frozen. Here, git runs in the background, and gives up when the server does not answer for 30 seconds."
+
+	(BackgroundCommand line: (String lf join: {
+				  'export GIT_TERMINAL_PROMPT=0 GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME=30'.
+				  'export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=10 -o ServerAliveCountMax=3"'.
+				  ('git -C ' , (self quote: repository location fullName) , ' push --set-upstream ' , (self quote: aRemote name) , ' ' , (self quote: branchName)) })) run
 ]
 
 { #category : 'private' }
@@ -768,6 +790,7 @@ IndependentFix >> startCommit: aCommit [
 { #category : 'accessing' }
 IndependentFix >> state [
 
+	networkTask ifNotNil: [ ^ networkTask ].
 	self hasPullRequest ifTrue: [ ^ 'pull request open' ].
 	self hasChangeRequest ifTrue: [ ^ 'change requested' ].
 	self isCommitted ifTrue: [ ^ 'committed' ].
