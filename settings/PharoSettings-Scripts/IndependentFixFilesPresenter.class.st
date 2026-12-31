@@ -8,7 +8,7 @@ I also commit them when the commit changes no code, because Iceberg refuses such
 ### Instance variables
 
 - **fix** (`IndependentFix`): the fix, which must be shown.
-- **diffText** (`SpTextPresenter`): the changes, as git writes them.
+- **diffText** (`SpTextPresenter`): the changes, as git writes them, with the deleted lines in red and the added ones in green.
 - **messageText** (`SpTextPresenter`): the message of the commit, that the user can correct.
 - **commitButton** (`SpButtonPresenter`): commits the files. Only enabled when the commit changes no code.
 "
@@ -30,6 +30,36 @@ Class {
 IndependentFixFilesPresenter class >> on: aFix [
 
 	^ (self basicNew setModelBeforeInitialization: aFix) initialize
+]
+
+{ #category : 'private' }
+IndependentFixFilesPresenter >> attributesOfChange: aLine [
+
+	(aLine beginsWith: '-') ifTrue: [ ^ { (TextColor color: self theme dangerTextColor) } ].
+	(aLine beginsWith: '+') ifTrue: [ ^ { (TextColor color: self theme successTextColor) } ].
+	^ #(  )
+]
+
+{ #category : 'private' }
+IndependentFixFilesPresenter >> colorDiff: aString [
+	"Only the lines after a @@ are changes. Before it, the names of the files start with --- and +++ too.
+	The attributes are given all at once, because adding them line by line to a text takes seconds on a long diff."
+
+	| lines isInChanges attributes contents |
+	lines := aString lines.
+	isInChanges := false.
+	attributes := lines collect: [ :line |
+			              (line beginsWith: 'diff --git ') ifTrue: [ isInChanges := false ].
+			              (line beginsWith: '@@') ifTrue: [ isInChanges := true ].
+			              isInChanges
+				              ifTrue: [ self attributesOfChange: line ]
+				              ifFalse: [ #(  ) ] ].
+	contents := String streamContents: [ :stream |
+			            lines do: [ :line |
+					            stream
+						            nextPutAll: line;
+						            cr ] ].
+	^ Text string: contents runs: (RunArray runs: (lines collect: [ :line | line size + 1 ]) values: attributes)
 ]
 
 { #category : 'actions' }
@@ -76,7 +106,7 @@ IndependentFixFilesPresenter >> initializePresenters [
 
 	diffText := self newText
 		            beNotEditable;
-		            text: fix diffOfFiles;
+		            text: (self colorDiff: fix diffOfFiles);
 		            yourself.
 	messageText := self newText
 		               text: fix message;

@@ -7,6 +7,18 @@ Class {
 }
 
 { #category : 'helpers' }
+IndependentFixesPresenterTest >> linesOf: aText coloredWith: aColor [
+	"The lines whose first character has this color."
+
+	| position |
+	position := 1.
+	^ Array streamContents: [ :stream |
+			  aText asString linesDo: [ :line |
+					  (line isNotEmpty and: [ (aText attributesAt: position) includes: (TextColor color: aColor) ]) ifTrue: [ stream nextPut: line ].
+					  position := position + line size + 1 ] ]
+]
+
+{ #category : 'helpers' }
 IndependentFixesPresenterTest >> rowsOf: aPresenter [
 	"What the user reads in the table."
 
@@ -38,6 +50,27 @@ IndependentFixesPresenterTest >> testFilesOfTheCommitAreNamed [
 	presenter fixesTable selectItem: secondFix.
 	self assertEmpty: presenter notesText text.
 	self deny: presenter filesButton isEnabled
+]
+
+{ #category : 'tests' }
+IndependentFixesPresenterTest >> testFilesWindowColorsTheChanges [
+	"A deleted line that starts with two dashes looks like the header of a file."
+
+	| presenter theme deleted added |
+	self commitFileOnAllBranches.
+	self writeFile: 'NOTES.md' contents: (String lf join: #( 'same' '-- old' )).
+	self git: 'commit -am "Change notes"'.
+	#( 'first-fix' 'second-fix' ) do: [ :name | self git: 'branch -f ' , name , ' HEAD' ].
+	self recreateFixes.
+	firstFix show.
+	self stageFile: 'NOTES.md' contents: (String lf join: #( 'same' '++ new' )).
+	firstFix keepChanges.
+	presenter := IndependentFixFilesPresenter on: firstFix.
+	theme := presenter theme.
+	deleted := self linesOf: presenter diffText text coloredWith: theme dangerTextColor.
+	added := self linesOf: presenter diffText text coloredWith: theme successTextColor.
+	self assert: deleted equals: #( '--- old' ).
+	self assert: added equals: #( '+++ new' )
 ]
 
 { #category : 'tests' }
