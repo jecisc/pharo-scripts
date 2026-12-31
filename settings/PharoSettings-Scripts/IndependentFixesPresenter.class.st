@@ -212,12 +212,13 @@ IndependentFixesPresenter >> newPullRequestPresenterFor: aFix [
 	"The window of Iceberg proposes the branch checked out and its last commit, which can be those of another fix."
 
 	| presenter |
-	presenter := IceGitHubCreatePullRequestPresenter
+	presenter := IndependentFixPullRequestPresenter
 		             newApplication: self application
 		             repository: aFix repository
 		             credentials: IceGitHubAPI ensureCredentials
 		             headRemote: aFix remote.
 	presenter headBranchList selectItem: aFix branchName.
+	presenter selectBaseBranchOf: aFix.
 	presenter titlePanel text: aFix pullRequestTitle.
 	presenter bodyPanel text: aFix pullRequestDescription.
 	presenter onAccept: [ :pullRequest | self openPullRequest: pullRequest of: aFix ].

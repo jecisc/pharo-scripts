@@ -271,6 +271,16 @@ IndependentFixTest >> testAddPicturesToPullRequestWithoutPicture [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testBaseBranchNames [
+
+	self addRemote.
+	secondFix pushTo: repository origin.
+	self commitFirstFix.
+	firstFix pushTo: repository origin.
+	self assert: (firstFix baseBranchNamesOf: repository origin) asArray equals: #( 'second-fix' )
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testChangeRequestStopsTheNextCommit [
 
 	self prepareTwoCommits.

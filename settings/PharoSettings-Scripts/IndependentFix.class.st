@@ -133,6 +133,13 @@ IndependentFix >> addPicturesToPullRequest [
 	[ (BackgroundCommand line: command) run ] ensure: [ descriptionFile ensureDelete ]
 ]
 
+{ #category : 'accessing' }
+IndependentFix >> baseBranchNamesOf: aRemote [
+	"The branches of the remote that are on the commit I start from."
+
+	^ (self git: 'for-each-ref --points-at ' , startCommit id , ' --format="%(refname:strip=3)" "refs/remotes/' , aRemote name , '"') lines reject: [ :name | name = 'HEAD' ]
+]
+
 { #category : 'private' }
 IndependentFix >> beShowing: someCommits [
 	"A fix with nothing left to commit compares its branch with its first commit, to stay committed."
