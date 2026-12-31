@@ -30,7 +30,7 @@ Plan the list of commits, then prepare them all, in order, as the commits of one
 
 Work through these in order. Each one is a batch.
 
-1. Class comments: write the missing ones and update the outdated ones with pharo-class-comment. `ChanelManualChecks` lists only the missing ones: read the other comments against the code of their class. A comment is outdated when it contradicts the code, names a class, method or variable that no longer exists, or has a list of variables that misses one. Correct only what is outdated and keep the rest of the text: a comment that is right but in another style stays as it is.
+1. Class comments: write the missing ones and update the outdated ones with pharo-class-comment. `ChanelManualChecks` lists the missing ones, and the suspects: the comments with unknown names, without some of the variables, or that several classes have. Read only the suspects against the code of their class, not the other comments. A suspect can be right, such as a comment that names an example. A comment is outdated when it contradicts the code, names a class, method or variable that no longer exists, or has a list of variables that misses one. Correct only what is outdated and keep the rest of the text: a comment that is right but in another style stays as it is.
 2. Package comments: see [Package comments](#package-comments).
 3. Protocols: Chanel, group `protocols`, then [Protocols](#protocols).
 4. Package tags: see [Package tags](#package-tags).
@@ -48,7 +48,7 @@ Work through these in order. Each one is a batch.
 
 ### Prepare the image
 
-Send the script `prepare-image` once in the image of the review, before the first fix is shown. It loads the project from the clone, loads Chanel, points Iceberg to the clone and lists the manual checks:
+Send the script `prepare-image` once in the image of the review, before the first fix is shown. It loads Chanel, then the project from the clone, points Iceberg to the clone and lists the manual checks:
 
 ```smalltalk
 | script |
@@ -56,9 +56,9 @@ script := [ :name | OpalCompiler new source: (FileLocator home / 'Library/Prefer
 (script value: 'prepare-image') value: '/path/of/the/clone' value: 'src'
 ```
 
-Chanel is a tool of the image: never add it to the baseline of the project. Version 3.5 or later is needed. If the class `ChanelMinMaxCleaner` is missing after the load, Iceberg kept an old `v3.x.x` tag: load `v3.5.0` instead. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+Chanel is a tool of the image: never add it to the baseline of the project. The script loads version 3.6 or later. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
 
-Each line of the manual checks gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, protocols, package tags, unused variables and abstract methods. A check without a line has no violation, but the outdated class comments are not listed. After a change, list them again with `(ChanelManualChecks on: packages) contents`.
+Each line of the manual checks gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, protocols, package tags, unused variables and abstract methods. A check without a line has no violation, except the outdated class comments: the ones that are wrong without naming anything unknown are not listed. After a change, list them again with `(ChanelManualChecks on: packages) contents`.
 
 ### Run a group
 
@@ -91,6 +91,8 @@ The script `run-groups` runs groups one after the other and stops after the firs
 
 ### Check the report
 
+A line `FAILED` names a cleaner that raised an error. The other cleaners ran. Its changes before the error are in the image: check them, finish its work by hand, and propose the bug as an improvement of Chanel.
+
 Every `CHECK` ends in one decision: keep the change, or put the old code back with `method_compile` in its old protocol. Give the reason of each one you put back in the report.
 
 When you put code back, protect the method with a pragma, so that the next cleaning keeps it. Name only the cleaner of the change, because `<ignoreChanel>` stops all of them:
@@ -116,8 +118,10 @@ This pragma protects neither a variable (see [Unused variables](#unused-variable
 | the super call can be missing on purpose | Look for a comment or a superclass whose method must not run. |
 | #initialize can be a reset, or nil can replace a value of the superclass | Look for senders of `initialize` other than `new`, and for a value set by `initialize` in the superclasses. For a reset, propose a method `reset`. |
 | the temporary can be there on purpose in a test | Read the test: the flaw can be its subject. |
+| the message left from the assignment can be without effect | Keep the change. Remove the message too when it only reads something, such as `self name size`. |
 | the node can be a tag, or its evaluation can have an effect | A literal used as a tag becomes a pragma or `flag:`. Reading a slot or building an array with sends can have an effect. |
 | the removed method has a comment | Put it back when the comment says something the superclass or the trait does not. |
+| the old protocol can fit better than the one of the other project | Put it back when the project has its similar methods in the old protocol. A `defaultName` that goes from `accessing` to `defaults` is right. |
 | the removed variable can be needed by another project or by saved objects | See [Unused variables](#unused-variables). |
 
 A renamed test class: look for its old name in strings and in the files of the repository, such as the CI.
@@ -132,10 +136,10 @@ Every package of the project has a comment, test packages included, except the b
 
 The group `protocols` moves `initialize`, `reset`, the tests and the old protocol names, classifies the unclassified methods, and moves the overrides of methods of the project. Then do these with its report:
 
-- **Classified methods**: the system guesses. Correct the protocols that do not fit.
-- **Methods already in a wrong protocol**: Chanel does not move them. `ChanelManualChecks` lists the methods beginning with `is` or `has` outside of `testing`: move the ones that answer a boolean without changing anything. Then read the list of the methods by protocol, and move only the clear cases: a class-side method that answers a new instance goes to `instance creation`, and one there that creates nothing leaves it; another method that answers a boolean without changing anything goes to `testing`; a helper of a test class goes from `tests` to `helpers`. An override follows the method it overrides instead. When the protocol is only debatable, or is one that the project chose for its domain, leave the method.
+- **Classified methods**: the system guesses. Correct the protocols that do not fit, and give one to the methods still unclassified.
+- **Methods already in a wrong protocol**: Chanel does not move them. `ChanelManualChecks` lists the methods beginning with `is` or `has` outside of `testing`: move the ones that answer a boolean without changing anything. It also lists the methods of `testing` that do not return a boolean: move them to the protocol of what they answer, often `accessing`. Then read the list of the methods by protocol, and move only the clear cases: a class-side method that answers a new instance goes to `instance creation`, and one there that creates nothing leaves it; another method that answers a boolean without changing anything goes to `testing`; a helper of a test class goes from `tests` to `helpers`. An override follows the method it overrides instead. When the protocol is only debatable, or is one that the project chose for its domain, leave the method.
 - **Overrides moved**: each line gives the overridden method, its protocol and the old protocols of its overrides. When the old protocol was the right one, such as `hasChanges [accessing] <- testing`, the superclass is wrong: correct its protocol and run the group again.
-- **Overrides of methods outside of the packages**: the report names the class and the protocol of each override. An override takes the protocol of the method it overrides, so move them. Leave one when the project already has a protocol that fits better.
+- **Overrides of methods outside of the packages**: Chanel moves them too. The ones left in another protocol override a deprecated method: leave them, and name them in the report.
 - **`initialization`**: when the overridden method is in `initialization` but the override only adds a setting of its own, without a call to `super`, put it back in its old protocol.
 
 ## Package tags
@@ -177,7 +181,7 @@ Three checks on `subclassResponsibility`, on the instance side and the class sid
 Fixing a class that is not marked abstract:
 
 - Check first that nothing creates instances of the class itself. If something does, the class is concrete and lacks implementations: treat it as "not implemented".
-- Define `isAbstract` on the class side, in the protocol `testing`, as `^ self == MyClass`. Never `^ true`: the subclasses would inherit it and be abstract too. Compare the class, not its name, so that a rename keeps the method right.
+- Define `isAbstract` on the class side, in the protocol `testing`, as `^ self == MyClass`. Never `^ true`: the subclasses would inherit it and be abstract too. Compare the class, not its name, so that a rename keeps the method right. Correct in the same way the methods listed as always false: on the class side, `self class` is a metaclass.
 
 Fixing a method that is not implemented:
 
@@ -216,6 +220,6 @@ Change neither Chanel nor this skill before the user chooses. If there is nothin
 
 For each check, say how many violations were found and fixed, what was left on purpose (with the reason), and which checks had no violations. For Chanel, give the number of changes of each group and the changes you put back. Say what was not verified, such as the tests of a package that could not run, and name the versions of Pharo left to the CI.
 
-List the class comments you updated, with what was outdated in each.
+List the class comments you updated, with what was outdated in each. Say how many comments you did not read, because nothing in them was unknown.
 
 Some packages of the repository can be missing from the image, such as the ones for older versions of Pharo. Do not clean them. List them with the reason they do not load, and ask the user what to do with them.

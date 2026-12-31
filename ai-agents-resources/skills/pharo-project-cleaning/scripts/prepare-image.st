@@ -1,21 +1,27 @@
 "value: the clone of the project, value: its source folder, such as 'src'.
-Load the project from the clone, with Chanel, point Iceberg to the clone, then list the manual checks. It changes no code of the project. Send it before the first fix.
+Load Chanel, then the project from the clone, point Iceberg to the clone, then list the manual checks. It changes no code of the project. Send it before the first fix.
 Answer the packages that differ from the clone (there must be none), the packages of the clone that are not loaded, and the manual checks."
 [ :clonePath :sourceFolder |
-	| source folderNames baselineName useClone repository packageNames |
+	| loadChanel source folderNames baselineName useClone repository packageNames |
 	source := clonePath asFileReference / sourceFolder.
 	folderNames := (source directories collect: #basename) reject: [ :name | name beginsWith: '.' ].
 	baselineName := folderNames detect: [ :name | name beginsWith: 'BaselineOf' ].
+	loadChanel := [ :version |
+		Metacello new
+			githubUser: 'jecisc' project: 'Chanel' commitish: version path: 'src';
+			baseline: 'Chanel';
+			onConflictUseIncoming;
+			load: 'Tooling' ].
+	loadChanel value: 'v3.x.x'.
+	"Iceberg can keep an old v3.x.x tag. This method is new in the oldest version that the skill needs."
+	((Smalltalk globals at: #ChanelReport) includesSelector: #failureOf:) ifFalse: [ loadChanel value: 'v3.6.0' ].
+	"The project comes last, because Chanel loads TinyLogger, which can be the project to clean. The message get replaces its baseline too."
 	Metacello new
 		baseline: (baselineName withoutPrefix: 'BaselineOf');
 		repository: 'tonel://' , source fullName;
 		onConflictUseIncoming;
+		get;
 		load.
-	Metacello new
-		githubUser: 'jecisc' project: 'Chanel' commitish: 'v3.x.x' path: 'src';
-		baseline: 'Chanel';
-		onConflictUseLoaded;
-		load: 'Tooling'.
 	ZnLogEvent stopLoggingToTranscript.
 	useClone := OpalCompiler new source: (FileLocator home / 'Library/Preferences/pharo/ai-agents-resources/skills/pharo-recipes/scripts/use-clone.st') contents withInternalLineEndings; evaluate.
 	useClone value: clonePath value: sourceFolder.
