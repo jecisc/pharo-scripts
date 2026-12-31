@@ -20,10 +20,10 @@ Plan the list of commits, then prepare them all, in order, as the commits of one
 
 - Work in the running image through the Pharo MCP. Edit with `method_compile` and `class_update`, not by hand in the Tonel files (see the project's AGENTS.md and pharo-image-sync).
 - Never commit or open a PR without the user's explicit OK, in that message.
-- Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill.
+- Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill. Load the two comment skills only when a comment is missing or outdated.
 - Format each method you change by hand with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Chanel formats the methods it rewrites. Do not reformat a method whose code did not update. A change of whitespace or of the final period alone is a reformat, not a code update: never recompile a method only for that. Moving a method to another protocol does not update its code either.
-- Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, the tests, `fix keepChanges`, then save the image. If a batch changed nothing, keep its empty commit for the next batch, with the new subject: `fix commits last message: 'Subject'`. Do not run a batch before adding its commit: `addCommit:` puts the code already written in the commit before. If the last batch changed nothing, remove its empty commit: `fix removeCommit: fix commits last`. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
-- Run the tests only in the image of the review: the CI of the project checks the other versions of Pharo after the push. If the project has no CI, or if its CI misses a version that the project supports, run the tests once, after the last batch, in the oldest version that the CI does not check.
+- Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, the tests of the classes it changes, `fix keepChanges`, then save the image. If a batch changed nothing, keep its empty commit for the next batch, with the new subject: `fix commits last message: 'Subject'`. Do not run a batch before adding its commit: `addCommit:` puts the code already written in the commit before. If the last batch changed nothing, remove its empty commit: `fix removeCommit: fix commits last`. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
+- Run all the tests once, after the last batch, and only in the image of the review: the CI of the project checks the other versions of Pharo after the push. If the project has no CI, or if its CI misses a version that the project supports, run the tests once, after the last batch, in the oldest version that the CI does not check.
 - When the user requests a change in a commit, correct this commit (section "Requested changes" of `FOLLOW-UP.md` in multiple-independent-fixes-process): the commits after it follow.
 
 ## Checklist
@@ -34,10 +34,10 @@ Work through these in order. Each one is a batch.
 2. Package comments: see [Package comments](#package-comments).
 3. Protocols: Chanel, group `protocols`, then [Protocols](#protocols).
 4. Package tags: see [Package tags](#package-tags).
-5. Nil, emptiness, aliases, negations, messages on collections and on files: Chanel, group `expressions`.
-6. Assertions and names of tests: Chanel, group `tests`.
-7. Conditionals, minimum and maximum: Chanel, group `conditionals`.
-8. `super` calls and `nil` in `initialize`, `setUp` and `tearDown`: Chanel, group `initialization`.
+5. The groups `expressions`, `tests`, `conditionals` and `initialization` (items 5 to 8), each with its commit: see [Run several groups](#run-several-groups). `expressions`: nil, emptiness, aliases, negations, messages on collections and on files.
+6. `tests`: assertions and names of tests.
+7. `conditionals`: conditionals, minimum and maximum.
+8. `initialization`: `super` calls and `nil` in `initialize`, `setUp` and `tearDown`.
 9. Dead code, unnecessary returns of self and unused variables: Chanel, group `deadCode`, then [Unused variables](#unused-variables).
 10. Abstract methods: see [Abstract methods](#abstract-methods).
 11. After the last batch: see [Improve Chanel and this skill](#improve-chanel-and-this-skill). It changes nothing in the project.
@@ -46,31 +46,19 @@ Work through these in order. Each one is a batch.
 
 [Chanel](https://github.com/jecisc/Chanel) applies the mechanical rules. Your work is to check the changes that its report marks `CHECK`, and to do what it cannot do. Trust the other changes: read them only when a test fails.
 
-### Load it
+### Prepare the image
 
-Load it once in the image of the review, before the first fix is shown. It is a tool of the image: never add it to the baseline of the project.
-
-```smalltalk
-Metacello new
-	githubUser: 'jecisc' project: 'Chanel' commitish: 'v3.x.x' path: 'src';
-	baseline: 'Chanel';
-	onConflictUseLoaded;
-	load: 'Tooling'
-```
-
-Version 3.5 or later is needed. If the class `ChanelMinMaxCleaner` is missing after the load, Iceberg kept an old `v3.x.x` tag: load `v3.5.0` instead. It works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
-
-### List the manual checks
-
-Before the first batch, list what Chanel cannot decide. It changes nothing:
+Send the script `prepare-image` once in the image of the review, before the first fix is shown. It loads the project from the clone, loads Chanel, points Iceberg to the clone and lists the manual checks:
 
 ```smalltalk
-| packages |
-packages := (PackageOrganizer default packages select: [ :package | package name beginsWith: 'MyProject' ]) asArray.
-(ChanelManualChecks on: packages) contents
+| script |
+script := [ :name | OpalCompiler new source: (FileLocator home / 'Library/Preferences/pharo/ai-agents-resources/skills/pharo-project-cleaning/scripts' / (name , '.st')) contents withInternalLineEndings; evaluate ].
+(script value: 'prepare-image') value: '/path/of/the/clone' value: 'src'
 ```
 
-Each line gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, protocols, package tags, unused variables and abstract methods. A check without a line has no violation, but the outdated class comments are not listed.
+Chanel is a tool of the image: never add it to the baseline of the project. Version 3.5 or later is needed. If the class `ChanelMinMaxCleaner` is missing after the load, Iceberg kept an old `v3.x.x` tag: load `v3.5.0` instead. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+
+Each line of the manual checks gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, protocols, package tags, unused variables and abstract methods. A check without a line has no violation, but the outdated class comments are not listed. After a change, list them again with `(ChanelManualChecks on: packages) contents`.
 
 ### Run a group
 
@@ -88,6 +76,18 @@ packages := (PackageOrganizer default packages select: [ :package | package name
 - Run the groups in the order of the checklist, because some prepare the next ones.
 - To split a big batch, give fewer packages. The group `protocols` always takes all of them, because an override follows only a method of the packages it was given.
 - The report gives the number of changes of each cleaner. It writes the old and new code of the changes to check in a file: read that file, not the diff.
+
+### Run several groups
+
+The script `run-groups` runs groups one after the other and stops after the first one that changes something, because each group is one commit:
+
+```smalltalk
+(script value: 'run-groups') value: (packages collect: [ :package | package name ]) value: #( expressions tests conditionals initialization ) value: 11
+```
+
+1. Add an empty commit, then run the script.
+2. If a group changed something, give the commit the subject of this group (`fix commits last message:`), check the report and finish the batch.
+3. Start again with the groups of the line `Groups left`, until it says `none`.
 
 ### Check the report
 
@@ -122,7 +122,7 @@ This pragma protects neither a variable (see [Unused variables](#unused-variable
 
 A renamed test class: look for its old name in strings and in the files of the repository, such as the CI.
 
-The batch is ready when every `CHECK` has its decision and the tests of the project pass.
+The batch is ready when every `CHECK` has its decision and the tests of the changed classes pass.
 
 ## Package comments
 

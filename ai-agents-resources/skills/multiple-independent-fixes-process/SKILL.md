@@ -54,7 +54,9 @@ Change the branch with `show` only. A checkout by Iceberg or git loses the uncom
 
 ### Several commits in a fix
 
-When a commit is written and tested, `fix addCommit: 'Clean the protocols'` starts the next one over it. Add them in the order the user must make them. Each one must pass the tests without the next ones.
+When a commit is written and tested, `fix addCommit: 'Clean the protocols'` starts the next one over it. Add them in the order the user must make them.
+
+While you write a commit, run the tests of the classes it changes. Run all the tests once, on the last commit. If they fail, `showCommit:` finds the commit that breaks them. Then run all the tests on an earlier commit alone only when it can break without the next ones, such as one that removes, renames or moves something.
 
 - `fix showCommit: (fix commits at: 2)` loads one of them to correct it, and `fix keepChanges` keeps the correction. The next ones are merged with it when they are shown.
 - `fix removeCommit: aCommit` forgets one, such as one that changed nothing.
