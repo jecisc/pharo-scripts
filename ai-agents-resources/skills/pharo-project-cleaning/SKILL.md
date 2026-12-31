@@ -7,7 +7,7 @@ description: Clean a Pharo project against a fixed checklist (class comments, pa
 
 ## Choosing the commits
 
-- **One commit for the whole project**: the class comments, the package comments, and the moves of methods to other protocols, however many they are. They change no code, so they are reviewed together.
+- **Three commits, each for the whole project**: one for the class comments, one for the package comments, one for the moves of methods to other protocols. They change no code, so do not split them, however many changes they have.
 - **The other checks**: one commit up to about 20 violations. Above, one commit per package or per group of related classes, so that each commit can be reviewed alone.
 
 Plan the list of commits, then prepare them all, in order, as the commits of one fix on one branch (multiple-independent-fixes-process, section "Several commits in a fix"). The user reviews and commits them one after the other in the review window, which shows the progress, such as 4/6. Use a second branch only for changes that need a pull request of their own.
