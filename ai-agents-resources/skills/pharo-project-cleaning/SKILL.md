@@ -33,11 +33,11 @@ Work through these in order. Each one is a batch.
 2. Package comments: see [Package comments](#package-comments).
 3. Protocols: Chanel, group `protocols`, then [Protocols](#protocols).
 4. Package tags: see [Package tags](#package-tags).
-5. Nil, emptiness, aliases and negations: Chanel, group `expressions`.
+5. Nil, emptiness, aliases, negations, messages on collections and on files: Chanel, group `expressions`.
 6. Assertions and names of tests: Chanel, group `tests`.
-7. Conditionals: Chanel, group `conditionals`.
+7. Conditionals, minimum and maximum: Chanel, group `conditionals`.
 8. `super` calls and `nil` in `initialize`, `setUp` and `tearDown`: Chanel, group `initialization`.
-9. Dead code and unused variables: Chanel, group `deadCode`, then [Unused variables](#unused-variables).
+9. Dead code, unnecessary returns of self and unused variables: Chanel, group `deadCode`, then [Unused variables](#unused-variables).
 10. Abstract methods: see [Abstract methods](#abstract-methods).
 11. After the last batch: see [Improve Chanel and this skill](#improve-chanel-and-this-skill). It changes nothing in the project.
 
@@ -57,7 +57,7 @@ Metacello new
 	load: 'Tooling'
 ```
 
-Version 3.3 or later is needed. If the load does not find the group `Tooling`, Iceberg kept an old `v3.x.x` tag: load `v3.3.0` instead. It works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+Version 3.5 or later is needed. If the class `ChanelMinMaxCleaner` is missing after the load, Iceberg kept an old `v3.x.x` tag: load `v3.5.0` instead. It works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
 
 ### List the manual checks
 
@@ -69,7 +69,7 @@ packages := (PackageOrganizer default packages select: [ :package | package name
 (ChanelManualChecks on: packages) contents
 ```
 
-Each line gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, package tags, unused variables and abstract methods. A check without a line has no violation, but the outdated class comments are not listed.
+Each line gives a check, its number of results and their names. Use it to plan the commits, then in these batches: class comments, package comments, protocols, package tags, unused variables and abstract methods. A check without a line has no violation, but the outdated class comments are not listed.
 
 ### Run a group
 
@@ -92,12 +92,26 @@ packages := (PackageOrganizer default packages select: [ :package | package name
 
 Every `CHECK` ends in one decision: keep the change, or put the old code back with `method_compile` in its old protocol. Give the reason of each one you put back in the report.
 
+When you put code back, protect the method with a pragma, so that the next cleaning keeps it. Name only the cleaner of the change, because `<ignoreChanel>` stops all of them:
+
+```smalltalk
+testUnreadTemporary
+
+	<ignoreChanelCleaners: #( ChanelUnreadTemporaryCleaner )>
+	| temporary |
+	temporary := 1
+```
+
+This pragma protects neither a variable (see [Unused variables](#unused-variables)) nor the name of a test class.
+
 | Reason in the report | What to look at |
 |---|---|
 | does not understand the new message | Find what the receiver can be. If it can be an instance of a class listed at the end of the report, the change breaks the code. Put it back, or add the missing method to the class if the user agrees. |
 | the collection can contain nil | Put it back only when the collection can contain `nil` and the block can return true for it. |
 | can receive Float nan | Put it back only when the numbers can be `Float nan`, such as the result of a computation on data. |
 | the receiver was evaluated twice | Put it back when the receiver changes something, such as `stream next`. |
+| the values can be something else than numbers | Find what the values can be. Put it back for strings, points, or objects that do not understand `min:` and `max:`. |
+| a value was evaluated twice | Put it back when the value changes something, such as `stream next`. |
 | the super call can be missing on purpose | Look for a comment or a superclass whose method must not run. |
 | #initialize can be a reset, or nil can replace a value of the superclass | Look for senders of `initialize` other than `new`, and for a value set by `initialize` in the superclasses. For a reset, propose a method `reset`. |
 | the temporary can be there on purpose in a test | Read the test: the flaw can be its subject. |
@@ -118,7 +132,7 @@ Every package of the project has a comment, test packages included, except the b
 The group `protocols` moves `initialize`, `reset`, the tests and the old protocol names, classifies the unclassified methods, and moves the overrides of methods of the project. Then do these with its report:
 
 - **Classified methods**: the system guesses. Correct the protocols that do not fit.
-- **Methods already in a wrong protocol**: Chanel does not look at them. Read the list of the methods by protocol, and move only the clear cases: a class-side method that answers a new instance goes to `instance creation`, and one there that creates nothing leaves it; a method that answers a boolean without changing anything goes to `testing`; a helper of a test class goes from `tests` to `helpers`. An override follows the method it overrides instead. When the protocol is only debatable, or is one that the project chose for its domain, leave the method.
+- **Methods already in a wrong protocol**: Chanel does not move them. `ChanelManualChecks` lists the methods beginning with `is` or `has` outside of `testing`: move the ones that answer a boolean without changing anything. Then read the list of the methods by protocol, and move only the clear cases: a class-side method that answers a new instance goes to `instance creation`, and one there that creates nothing leaves it; another method that answers a boolean without changing anything goes to `testing`; a helper of a test class goes from `tests` to `helpers`. An override follows the method it overrides instead. When the protocol is only debatable, or is one that the project chose for its domain, leave the method.
 - **Overrides moved**: each line gives the overridden method, its protocol and the old protocols of its overrides. When the old protocol was the right one, such as `hasChanges [accessing] <- testing`, the superclass is wrong: correct its protocol and run the group again.
 - **Overrides of methods outside of the packages**: the report names the class and the protocol of each override. An override takes the protocol of the method it overrides, so move them. Leave one when the project already has a protocol that fits better.
 - **`initialization`**: when the overridden method is in `initialization` but the override only adds a setting of its own, without a call to `super`, put it back in its old protocol.
