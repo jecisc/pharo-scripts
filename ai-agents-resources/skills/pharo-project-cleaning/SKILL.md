@@ -23,6 +23,7 @@ Plan the list of commits, then prepare them all, in order, as the commits of one
 - Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill.
 - Format each method you change by hand with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Chanel formats the methods it rewrites. Do not reformat a method whose code did not update. A change of whitespace or of the final period alone is a reformat, not a code update: never recompile a method only for that. Moving a method to another protocol does not update its code either.
 - Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, the tests, `fix keepChanges`, then save the image. If a batch changed nothing, keep its empty commit for the next batch, with the new subject: `fix commits last message: 'Subject'`. Do not run a batch before adding its commit: `addCommit:` puts the code already written in the commit before. If the last batch changed nothing, remove its empty commit: `fix removeCommit: fix commits last`. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
+- Run the tests only in the image of the review: the CI of the project checks the other versions of Pharo after the push. If the project has no CI, or if its CI misses a version that the project supports, run the tests once, after the last batch, in the oldest version that the CI does not check.
 - When the user requests a change in a commit, correct this commit (section "Requested changes" of `FOLLOW-UP.md` in multiple-independent-fixes-process): the commits after it follow.
 
 ## Checklist
@@ -213,7 +214,7 @@ Change neither Chanel nor this skill before the user chooses. If there is nothin
 
 ## Report
 
-For each check, say how many violations were found and fixed, what was left on purpose (with the reason), and which checks had no violations. For Chanel, give the number of changes of each group and the changes you put back. Say what was not verified, such as the tests of a package that could not run.
+For each check, say how many violations were found and fixed, what was left on purpose (with the reason), and which checks had no violations. For Chanel, give the number of changes of each group and the changes you put back. Say what was not verified, such as the tests of a package that could not run, and name the versions of Pharo left to the CI.
 
 List the class comments you updated, with what was outdated in each.
 
