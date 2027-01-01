@@ -54,7 +54,7 @@ script := [ :name | OpalCompiler new source: (FileLocator home / 'Library/Prefer
 (script value: 'prepare-image') value: '/path/of/the/clone' value: 'src'
 ```
 
-Chanel is a tool of the image: never add it to the baseline of the project. The script loads version 3.9 or later. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+Chanel is a tool of the image: never add it to the baseline of the project. The script loads version 3.9.1 or later. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
 
 Each line of the manual checks gives a check, its number of results and their names. Use it to plan the commits, then in the batches. A check without a line has no violation, except the outdated class comments: the ones that are wrong without naming anything unknown are not listed. After a change, list them again with `(ChanelManualChecks on: packages) contents`.
 

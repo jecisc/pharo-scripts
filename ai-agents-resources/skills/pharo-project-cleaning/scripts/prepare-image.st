@@ -16,7 +16,7 @@ Answer the packages that differ from the clone (there must be none), the package
 			load: 'Tooling' ].
 	loadChanel value: 'v3.x.x'.
 	"Iceberg can keep an old v3.x.x tag. This method is new in the oldest version that the skill needs."
-	(CompiledMethod includesSelector: #isClassInitializer) ifFalse: [ loadChanel value: 'v3.9.0' ].
+	((Smalltalk globals at: #ChanelReport) includesSelector: #minimalPharoVersion) ifFalse: [ loadChanel value: 'v3.9.1' ].
 	"The project comes last, because Chanel loads TinyLogger, which can be the project to clean. The message get replaces its baseline too."
 	Metacello new
 		baseline: (baselineName withoutPrefix: 'BaselineOf');
