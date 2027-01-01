@@ -39,6 +39,27 @@ IndependentFixesPresenterTest >> testChangeRequestIsShown [
 ]
 
 { #category : 'tests' }
+IndependentFixesPresenterTest >> testCommitIsLoadedInTheBackground [
+
+	| presenter |
+	presenter := IndependentFixesPresenterMock new.
+	presenter showSelectedFix.
+	self assert: firstFix state equals: 'loading'.
+	self deny: presenter showButton isEnabled.
+	self deny: presenter changeRequestButton isEnabled.
+	self assert: presenter shownFix isNil.
+
+	self waitForBackgroundTaskOf: firstFix.
+	presenter
+		runDeferredBlocks;
+		refreshFixes.
+	self assert: firstFix state equals: 'checked out'.
+	self assert: presenter shownFix identicalTo: firstFix.
+	self assert: presenter showButton isEnabled.
+	self assert: presenter changeRequestButton isEnabled
+]
+
+{ #category : 'tests' }
 IndependentFixesPresenterTest >> testFilesOfTheCommitAreNamed [
 
 	| presenter |
@@ -113,6 +134,24 @@ IndependentFixesPresenterTest >> testFirstFixNotCommittedIsSelected [
 ]
 
 { #category : 'tests' }
+IndependentFixesPresenterTest >> testFixCanBeShownAgainAfterAnError [
+
+	| presenter |
+	self mock compile: 'first ^ 1'.
+	presenter := IndependentFixesPresenterMock new.
+	presenter showSelectedFix.
+
+	self waitForBackgroundTaskOf: firstFix.
+	presenter
+		runDeferredBlocks;
+		refreshFixes.
+	self assert: presenter failureTitle equals: 'The fix cannot be shown'.
+	self assert: (presenter failure includesSubstring: 'changes that belong to no fix').
+	self assert: presenter shownFix isNil.
+	self assert: presenter showButton isEnabled
+]
+
+{ #category : 'tests' }
 IndependentFixesPresenterTest >> testNotesAreShown [
 
 	| presenter |
@@ -131,6 +170,23 @@ IndependentFixesPresenterTest >> testNothingToShowWithoutFix [
 	presenter := IndependentFixesPresenter new.
 	self deny: presenter showButton isEnabled.
 	self deny: presenter pullRequestButton isEnabled
+]
+
+{ #category : 'tests' }
+IndependentFixesPresenterTest >> testOnlyOneCommitIsLoadedAtATime [
+
+	| presenter |
+	presenter := IndependentFixesPresenterMock new.
+	presenter showSelectedFix.
+	presenter fixesTable selectItem: secondFix.
+	self deny: presenter showButton isEnabled.
+	presenter showSelectedFix.
+	self assert: secondFix state equals: 'to review'.
+
+	self waitForBackgroundTaskOf: firstFix.
+	presenter runDeferredBlocks.
+	self assert: firstFix isShown.
+	self assert: presenter shownFix identicalTo: firstFix
 ]
 
 { #category : 'tests' }
@@ -153,10 +209,16 @@ IndependentFixesPresenterTest >> testPullRequestCanBeOpenedAgainAfterAnError [
 	self addRemote.
 	self commitFirstFix.
 	presenter := IndependentFixesPresenterMock new.
-	presenter inBackground: [ ConnectionTimedOut signal: 'GitHub does not answer' ] describedBy: 'opening the pull request' of: firstFix.
+	presenter
+		inBackground: [ ConnectionTimedOut signal: 'GitHub does not answer' ]
+		describedBy: 'opening the pull request'
+		of: firstFix
+		ifFailed: 'The pull request is not open'.
 
-	self waitForNetworkTaskOf: firstFix.
+	self waitForBackgroundTaskOf: firstFix.
+	presenter runDeferredBlocks.
 	self assert: firstFix canOpenPullRequest.
+	self assert: presenter failureTitle equals: 'The pull request is not open'.
 	self assert: (presenter failure includesSubstring: 'GitHub does not answer')
 ]
 
@@ -174,12 +236,13 @@ IndependentFixesPresenterTest >> testPullRequestIsOpenedInTheBackground [
 							 answer wait.
 							 { ('html_url' -> 'https://example.com/pull/1') } asDictionary ]) ]
 		describedBy: 'opening the pull request'
-		of: firstFix.
+		of: firstFix
+		ifFailed: 'The pull request is not open'.
 
 	self assert: firstFix state equals: 'opening the pull request'.
 	self deny: firstFix canOpenPullRequest.
 	answer signal.
-	self waitForNetworkTaskOf: firstFix.
+	self waitForBackgroundTaskOf: firstFix.
 	self assert: firstFix state equals: 'pull request open'
 ]
 
@@ -221,10 +284,10 @@ IndependentFixesPresenterTest >> testRefreshKeepsTheSelectedFix [
 ]
 
 { #category : 'helpers' }
-IndependentFixesPresenterTest >> waitForNetworkTaskOf: aFix [
+IndependentFixesPresenterTest >> waitForBackgroundTaskOf: aFix [
 
 	| deadline |
 	deadline := DateAndTime now + 10 seconds.
-	[ aFix networkTask isNotNil and: [ DateAndTime now < deadline ] ] whileTrue: [ 20 milliSeconds wait ].
-	self assert: aFix networkTask isNil
+	[ aFix backgroundTask isNotNil and: [ DateAndTime now < deadline ] ] whileTrue: [ 20 milliSeconds wait ].
+	self assert: aFix backgroundTask isNil
 ]

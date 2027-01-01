@@ -19,6 +19,7 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 - Iceberg makes no commit when no code is changed. `IndependentFix>>#commitFilesWithMessage:` commits the files with git in this case.
 - The checkout of Iceberg overwrites the files of the clone that are changed outside of the image, so I refuse it when some are not staged, or are staged when no fix is shown.
 - Iceberg does not tell which commit the user made. The commits shown are made when my branch moved and nothing is left to commit. After a commit of a part of the changes, the same commit stays to review.
+- Only one process at a time loads or keeps code, with `IndependentFix class>>#whileLoading:`. Another one gets an `IndependentFixError`, and notices no commit made, because the code of the image is between two commits.
 - I keep the packages that my change modifies or adds. A change that removes a whole package is not kept.
 - `gh`, the command line tool of GitHub, sends my pictures. It must be installed and logged in. `git` must be installed too.
 
@@ -37,12 +38,13 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 - **pullRequestTitle** (`String`): the suggested title of my pull request. Nil when it is the subject of my first commit.
 - **pullRequestDescription** (`String`): the suggested description of my pull request. Nil when it comes from the messages of my commits.
 - **pullRequestUrl** (`String`): the address of my pull request. Nil until it is opened from the review.
-- **networkTask** (`String`): what `IndependentFixesPresenter` does for me on the network, shown as my state. Nil when it does nothing.
+- **backgroundTask** (`String`): what `IndependentFixesPresenter` does for me in the background, such as loading my commit, shown as my state. Nil when it does nothing.
 - **pictures** (`Collection of FileReference`): the pictures that my description shows, all in the same directory. The description names them with a line such as `![After](./after.png)`. Empty when it shows none.
 
 ### Class instance variables
 
 - **fixes** (`OrderedCollection of IndependentFix`): the fixes of the current review.
+- **loadingProcess** (`Process`): the process that loads or keeps the code of a commit. Nil when there is none.
 "
 Class {
 	#name : 'IndependentFix',
@@ -60,10 +62,11 @@ Class {
 		'pullRequestDescription',
 		'pullRequestUrl',
 		'pictures',
-		'networkTask'
+		'backgroundTask'
 	],
 	#classInstVars : [
-		'fixes'
+		'fixes',
+		'loadingProcess'
 	],
 	#category : 'PharoSettings-Scripts-FixesReview',
 	#package : 'PharoSettings-Scripts',
@@ -95,11 +98,28 @@ IndependentFix class >> inRepositoryNamed: aRepositoryName branch: aBranchName m
 	^ fix
 ]
 
+{ #category : 'testing' }
+IndependentFix class >> isLoadedByAnotherProcess [
+
+	^ loadingProcess isNotNil and: [ loadingProcess ~~ Processor activeProcess ]
+]
+
 { #category : 'class initialization' }
 IndependentFix class >> reset [
 	"Forget the fixes. Hide the shown ones first to get the start code of their repositories back."
 
 	fixes := nil
+]
+
+{ #category : 'private' }
+IndependentFix class >> whileLoading: aBlock [
+	"The code of the image is between two commits while the block runs, so only one process at a time can do it. The block can send me again."
+
+	| previousProcess |
+	self isLoadedByAnotherProcess ifTrue: [ IndependentFixError signal: 'Another commit is loading. Try again when it is loaded.' ].
+	previousProcess := loadingProcess.
+	loadingProcess := Processor activeProcess.
+	^ aBlock ensure: [ loadingProcess := previousProcess ]
 ]
 
 { #category : 'actions' }
@@ -132,6 +152,18 @@ IndependentFix >> addPicturesToPullRequest [
 		ensureDelete;
 		writeStreamDo: [ :stream | stream << pullRequestDescription withUnixLineEndings ].
 	[ (BackgroundCommand line: command) run ] ensure: [ descriptionFile ensureDelete ]
+]
+
+{ #category : 'accessing' }
+IndependentFix >> backgroundTask [
+
+	^ backgroundTask
+]
+
+{ #category : 'accessing' }
+IndependentFix >> backgroundTask: aString [
+
+	backgroundTask := aString
 ]
 
 { #category : 'accessing' }
@@ -172,7 +204,7 @@ IndependentFix >> branchName: aString [
 { #category : 'testing' }
 IndependentFix >> canOpenPullRequest [
 
-	^ self hasPullRequest not and: [ self isCommitted and: [ networkTask isNil ] ]
+	^ self hasPullRequest not and: [ self isCommitted and: [ backgroundTask isNil ] ]
 ]
 
 { #category : 'private' }
@@ -361,12 +393,13 @@ IndependentFix >> hasPullRequest [
 IndependentFix >> hide [
 	"Keep my uncommitted changes, then load the code and the files the repository had without me."
 
-	self isShown ifTrue: [ self keepChanges ].
-	self checkNoFileWouldBeLost.
-	self isShown ifTrue: [ self unloadFiles ].
-	repository discardChanges.
-	self checkout: startCommit.
-	isLoaded := false
+	self class whileLoading: [
+			self isShown ifTrue: [ self keepChanges ].
+			self checkNoFileWouldBeLost.
+			self isShown ifTrue: [ self unloadFiles ].
+			repository discardChanges.
+			self checkout: startCommit.
+			isLoaded := false ]
 ]
 
 { #category : 'initialization' }
@@ -453,18 +486,19 @@ IndependentFix >> isShown [
 IndependentFix >> keepChanges [
 	"Keep the uncommitted code of the image and the staged files of the clone in the last commit shown. When the code was discarded, the commit keeps the code it had."
 
-	| commit fileNames |
-	self noticeCommits.
-	commit := shownCommits last.
-	commit isCommitted ifTrue: [ ^ self ].
-	fileNames := self shownFileNames
-		             addAll: self stagedFileNames;
-		             yourself.
-	self isCodeDiscarded ifFalse: [
-			commit forgetCode.
-			self keepCodeIn: commit ].
-	commit forgetFiles.
-	self keepFiles: fileNames in: commit
+	self class whileLoading: [
+			| commit fileNames |
+			self noticeCommits.
+			commit := shownCommits last.
+			commit isCommitted ifFalse: [
+					fileNames := self shownFileNames
+						             addAll: self stagedFileNames;
+						             yourself.
+					self isCodeDiscarded ifFalse: [
+							commit forgetCode.
+							self keepCodeIn: commit ].
+					commit forgetFiles.
+					self keepFiles: fileNames in: commit ] ]
 ]
 
 { #category : 'private' }
@@ -528,18 +562,6 @@ IndependentFix >> neighborOf: aCommit [
 ]
 
 { #category : 'accessing' }
-IndependentFix >> networkTask [
-
-	^ networkTask
-]
-
-{ #category : 'accessing' }
-IndependentFix >> networkTask: aString [
-
-	networkTask := aString
-]
-
-{ #category : 'accessing' }
 IndependentFix >> notes [
 
 	^ notes
@@ -554,8 +576,10 @@ IndependentFix >> notes: aString [
 
 { #category : 'private' }
 IndependentFix >> noticeCommits [
-	"Iceberg does not tell which commit the user made. The commits shown are made when the branch moved and nothing is left to commit."
+	"Iceberg does not tell which commit the user made. The commits shown are made when the branch moved and nothing is left to commit.
+	While another process loads a commit, the code of the image says nothing about the commits made."
 
+	self class isLoadedByAnotherProcess ifTrue: [ ^ self ].
 	self isShown ifFalse: [ ^ self ].
 	repository isModified ifTrue: [ ^ shownCommits do: [ :commit | commit bePending ] ].
 	self branch commit id = baseCommit id ifTrue: [ ^ self ].
@@ -732,32 +756,32 @@ IndependentFix >> repository: aRepository [
 IndependentFix >> show [
 	"Check out my branch and load the code of the commit to review. The code of the fix shown until now in the same repository is kept for later."
 
-	self isShown ifTrue: [
-			self keepChanges.
-			(shownCommits last = self commitToReview and: [ self isCodeDiscarded not ]) ifTrue: [ ^ self ] ].
-	self showCommit: self commitToReview
+	self class whileLoading: [
+			self isShown ifTrue: [ self keepChanges ].
+			(self isShown and: [ shownCommits last = self commitToReview and: [ self isCodeDiscarded not ] ]) ifFalse: [ self showCommit: self commitToReview ] ]
 ]
 
 { #category : 'actions' }
 IndependentFix >> showCommit: aCommit [
 	"Load the code and the files of one of my commits, over the ones before it that are not committed yet, to write or correct it."
 
-	self isShown
-		ifTrue: [
-			self keepChanges.
-			repository isModified ifTrue: [ self unloadChanges ].
-			self unloadFiles ]
-		ifFalse: [
-			self class fixes do: [ :fix | (fix repository = repository and: [ fix isShown ]) ifTrue: [ fix hide ] ].
-			self checkNoCodeWouldBeLost.
-			self isCheckedOut
-				ifTrue: [ self refuseToLose: (self changedFiles keys asSet intersection: (self filesOf: self pendingCommits) keys) ]
+	self class whileLoading: [
+			self isShown
+				ifTrue: [
+						self keepChanges.
+						repository isModified ifTrue: [ self unloadChanges ].
+						self unloadFiles ]
 				ifFalse: [
-					self checkNoFileWouldBeLost.
-					self checkout: self branch ] ].
-	self beShowing: (self pendingCommitsUpTo: aCommit).
-	self loadShownCommits.
-	isLoaded := true
+						self class fixes do: [ :fix | (fix repository = repository and: [ fix isShown ]) ifTrue: [ fix hide ] ].
+						self checkNoCodeWouldBeLost.
+						self isCheckedOut
+							ifTrue: [ self refuseToLose: (self changedFiles keys asSet intersection: (self filesOf: self pendingCommits) keys) ]
+							ifFalse: [
+									self checkNoFileWouldBeLost.
+									self checkout: self branch ] ].
+			self beShowing: (self pendingCommitsUpTo: aCommit).
+			self loadShownCommits.
+			isLoaded := true ]
 ]
 
 { #category : 'private' }
@@ -807,7 +831,7 @@ IndependentFix >> startCommit: aCommit [
 { #category : 'accessing' }
 IndependentFix >> state [
 
-	networkTask ifNotNil: [ ^ networkTask ].
+	backgroundTask ifNotNil: [ ^ backgroundTask ].
 	self hasPullRequest ifTrue: [ ^ 'pull request open' ].
 	self hasChangeRequest ifTrue: [ ^ 'change requested' ].
 	self isCommitted ifTrue: [ ^ 'committed' ].

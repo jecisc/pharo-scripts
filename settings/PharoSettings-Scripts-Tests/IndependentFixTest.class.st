@@ -360,6 +360,29 @@ IndependentFixTest >> testCommitsAreKeptWhenAnotherFixIsShown [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testCommitsAreNoticedAfterTheLoadOfAnother [
+
+	| started finish finished |
+	self commitFirstFix.
+	started := Semaphore new.
+	finish := Semaphore new.
+	finished := Semaphore new.
+	[
+		IndependentFix whileLoading: [
+				started signal.
+				finish wait ].
+		finished signal ] fork.
+	started wait.
+	[
+		self deny: firstFix isCommitted.
+		self should: [ secondFix show ] raise: IndependentFixError ] ensure: [ finish signal ].
+	finished wait.
+	self assert: firstFix isCommitted.
+	secondFix show.
+	self assert: secondFix isShown
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testCorrectAPreparedCommit [
 	"The agent corrects the first commit, and the second one follows."
 

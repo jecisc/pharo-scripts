@@ -7,7 +7,8 @@ Nothing is pushed until the user confirms the pull request window.
 
 ## Implementation Notes
 
-- What needs the network runs in another process than the interface, so that a slow network does not freeze the image. This process changes the interface only with `defer:`.
+- What needs the network and the load of a commit run in another process than the interface, so that they do not freeze the image. This process changes the interface only with `defer:`.
+- While a commit loads, the buttons that need the code of the image are disabled, and another commit cannot be shown.
 - The notes stay visible when they are empty, because the text widget of Morphic does not get its height back after it was hidden.
 - The table has a copy of the fixes, because they can be removed while I am open. I read them again when my window gets the focus.
 
@@ -23,6 +24,7 @@ Nothing is pushed until the user confirms the pull request window.
 - **changeRequestButton** (`SpButtonPresenter`): asks what to change in the commit to review.
 - **pullRequestButton** (`SpButtonPresenter`): opens the pull request of the selected fix. Only enabled when all its commits are made and it has no pull request.
 - **commitWindow** (`IceTipCommitBrowser` or `IndependentFixFilesPresenter`): the commit window of the last fix shown, nil once it is closed.
+- **isLoading** (`Boolean`): whether I load a commit in the background.
 "
 Class {
 	#name : 'IndependentFixesPresenter',
@@ -35,7 +37,8 @@ Class {
 		'changeRequestButton',
 		'pullRequestButton',
 		'commitWindow',
-		'filesButton'
+		'filesButton',
+		'isLoading'
 	],
 	#category : 'PharoSettings-Scripts-FixesReview',
 	#package : 'PharoSettings-Scripts',
@@ -55,6 +58,12 @@ IndependentFixesPresenter >> addPicturesToPullRequestOf: aFix [
 	[ aFix addPicturesToPullRequest ]
 		on: Error
 		do: [ :error | self defer: [ self informFailure: error messageText titled: 'The pull request is open without its pictures' ] ]
+]
+
+{ #category : 'accessing' }
+IndependentFixesPresenter >> changeRequestButton [
+
+	^ changeRequestButton
 ]
 
 { #category : 'private' }
@@ -107,22 +116,24 @@ IndependentFixesPresenter >> fixesTable [
 ]
 
 { #category : 'private' }
-IndependentFixesPresenter >> inBackground: aBlock describedBy: aString of: aFix [
-	"Run what needs the network out of the process of the interface, so that a slow network does not freeze the image. The table shows the description as the state of the fix until the end.
+IndependentFixesPresenter >> inBackground: aBlock describedBy: aString of: aFix ifFailed: aTitle [
+	"Run what is slow out of the process of the interface, with a lower priority, so that the image does not freeze. The table shows the description as the state of the fix until the end.
 	The useful part of an error of GitHub is in its body, for example that the branch already has a pull request."
 
-	aFix networkTask: aString.
+	| inform |
+	inform := [ :message | self defer: [ self informFailure: message titled: aTitle ] ].
+	aFix backgroundTask: aString.
 	self refreshFixes.
 	[
 		[
 			[
 				aBlock
 					on: IceGitHubError
-					do: [ :error | self informPullRequestFailure: error messageText , String cr , error messageBody ] ]
+					do: [ :error | inform value: error messageText , String cr , error messageBody ] ]
 				on: IceError , NetworkError , IndependentFixError
-				do: [ :error | self informPullRequestFailure: error description ] ] ensure: [
-				aFix networkTask: nil.
-				self defer: [ self refreshFixes ] ] ] forkNamed: 'Independent fixes: ' , aString
+				do: [ :error | inform value: error description ] ] ensure: [
+				aFix backgroundTask: nil.
+				self defer: [ self refreshFixes ] ] ] forkAt: Processor userBackgroundPriority named: 'Independent fixes: ' , aString
 ]
 
 { #category : 'private' }
@@ -134,11 +145,12 @@ IndependentFixesPresenter >> informFailure: aString titled: aTitle [
 		openModal
 ]
 
-{ #category : 'private' }
-IndependentFixesPresenter >> informPullRequestFailure: aString [
-	"I am called out of the process of the interface."
+{ #category : 'initialization' }
+IndependentFixesPresenter >> initialize [
+	"The state of the buttons depends on this variable, so it is set before they are created."
 
-	self defer: [ self informFailure: aString titled: 'The pull request is not open' ]
+	isLoading := false.
+	super initialize
 ]
 
 { #category : 'initialization' }
@@ -285,6 +297,7 @@ IndependentFixesPresenter >> openPullRequest: aPullRequestDefinition of: aFix [
 				WebBrowser openOn: aFix pullRequestUrl ]
 		describedBy: 'opening the pull request'
 		of: aFix
+		ifFailed: 'The pull request is not open'
 ]
 
 { #category : 'accessing' }
@@ -323,16 +336,17 @@ IndependentFixesPresenter >> requestChange: aString [
 
 { #category : 'private' }
 IndependentFixesPresenter >> selectedFixChangedTo: aFix [
+	"While a commit loads, only the pull request of another fix can be opened."
 
 	messageText text: (aFix
-		 ifNil: [ '' ]
-		 ifNotNil: [ aFix message ]).
+			 ifNil: [ '' ]
+			 ifNotNil: [ aFix message ]).
 	notesText text: (aFix
-		 ifNil: [ '' ]
-		 ifNotNil: [ self notesOf: aFix ]).
-	showButton enabled: aFix isNotNil.
-	filesButton enabled: (aFix isNotNil and: [ aFix hasFilesToShow ]).
-	changeRequestButton enabled: aFix isNotNil.
+			 ifNil: [ '' ]
+			 ifNotNil: [ self notesOf: aFix ]).
+	showButton enabled: (aFix isNotNil and: [ isLoading not ]).
+	filesButton enabled: (aFix isNotNil and: [ isLoading not and: [ aFix hasFilesToShow ] ]).
+	changeRequestButton enabled: (aFix isNotNil and: [ isLoading not ]).
 	pullRequestButton enabled: (aFix isNotNil and: [ aFix canOpenPullRequest ])
 ]
 
@@ -344,17 +358,20 @@ IndependentFixesPresenter >> showButton [
 
 { #category : 'private' }
 IndependentFixesPresenter >> showFix: aFix [
-	"Close the previous commit window first, because it would commit on the branch that is checked out now."
+	"Close the previous commit window first, because it would commit on the branch that is checked out now. Loading the commit can take minutes in a big project. Nothing happens if another commit is loading."
 
+	isLoading ifTrue: [ ^ self ].
 	self closeCommitWindow.
-	[ aFix show ]
-		on: IndependentFixError
-		do: [ :error |
-			self refreshFixes.
-			^ self informFailure: error messageText titled: 'The fix cannot be shown' ].
-	fixesTable selectItem: aFix.
-	self refreshFixes.
-	self openCommitWindowOn: aFix
+	isLoading := true.
+	self
+		inBackground: [
+				[ aFix show ] ensure: [ isLoading := false ].
+				self defer: [
+						fixesTable selectItem: aFix.
+						self openCommitWindowOn: aFix ] ]
+		describedBy: 'loading'
+		of: aFix
+		ifFailed: 'The fix cannot be shown'
 ]
 
 { #category : 'actions' }
@@ -393,4 +410,5 @@ IndependentFixesPresenter >> writePullRequestOfSelectedFix [
 							open ] ]
 		describedBy: 'asking GitHub for the branches'
 		of: fix
+		ifFailed: 'The pull request is not open'
 ]
