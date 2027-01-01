@@ -19,6 +19,7 @@ To set up a new machine, run `./setup.sh` from this folder. It checks prerequisi
 | `claude/templates/` | Templates for `~/.claude/settings.json` and `~/.claude/CLAUDE.md`. Placeholders `{{HOME}}` and `{{REPO}}` are filled in by `setup.sh`. |
 | `opencode/opencode.template.jsonc` | Template for the opencode config, with the API key replaced by `REPLACE_WITH_YOUR_KEY`. |
 | `backlog/` | Two cross-session lists plus their tools. See below. |
+| `dashboard/` | A page with one tab for the open pull requests and one for the backlogs. See below. |
 
 ## Backlog
 
@@ -31,6 +32,17 @@ The `backlog/` folder holds:
 - `README.md`: the entry format and the rules.
 
 The two lists and `archive/` are listed in `backlog/.gitignore`, so git does not track them. The scripts and templates are tracked. A new machine starts with empty lists.
+
+## Dashboard
+
+Open `dashboard/index.html` in a browser. The address keeps the selected tab (`index.html#backlog`).
+
+- `index.html`: the tabs. To add one, write its page and add it to the `pages` list of this file.
+- `pull-requests.html`: your open pull requests, grouped by who has to act, with the next step, the checks and the reviews. The color of a line is the status of its pull request.
+- `fetch-pull-requests.py`: reads the pull requests with `gh`, decides the next step of each one (class `PullRequest`) and writes `pull-requests-data.js`, which git does not track. Run it by hand to refresh the data.
+- `live-data.js` and `dashboard.css`: shared by the pages.
+
+The Backlog tab shows `backlog/view.html`, which also works alone. The launch agent of the backlogs (`com.cyril.backlog-view`) reads the pull requests every 5 minutes and answers the "Refresh now" button. It loads `fetch-pull-requests.py` again at each refresh, so only a change of `watch-view.py` needs a restart: `launchctl kickstart -k gui/(id -u)/com.cyril.backlog-view` in fish.
 
 ## Keeping it current
 

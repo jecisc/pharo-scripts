@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Keep backlog/view.html up to date, and let its buttons mark tasks done or won't fix.
+"""Keep the pages of the dashboard up to date: the backlogs and the open pull requests.
 
-Runs in the background (launch agent com.cyril.backlog-view). It does two things:
+Runs in the background (launch agent com.cyril.backlog-view). It does three things:
 - it rebuilds view.html when a backlog file changes;
-- it answers POST /status on 127.0.0.1 only, so the page can change a task's status.
+- it reads the open pull requests from GitHub every PULL_REQUESTS_SECONDS;
+- it answers POST requests on 127.0.0.1 only, so the pages can change a task or refresh the pull requests.
 Only requests from the page (Origin "null", a file opened from disk) or from a command line
 without an Origin are accepted, so a web page on the internet cannot change the backlogs.
 """
@@ -20,6 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 POLL_SECONDS = 2
+PULL_REQUESTS_SECONDS = 300
 HOST = "127.0.0.1"
 PORT = 8765
 ALLOWED_STATUSES = ("open", "in-progress", "waiting-review", "done", "wontfix")
@@ -29,14 +31,21 @@ SOURCE_FILES = ["user-backlog.md", "agent-findings.md"]
 BACKLOG_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 GENERATOR_PATH = os.path.join(BACKLOG_DIRECTORY, "build-view.py")
 ARCHIVE_SCRIPT_PATH = os.path.join(BACKLOG_DIRECTORY, "archive-resolved.py")
+PULL_REQUESTS_SCRIPT_PATH = os.path.join(os.path.dirname(BACKLOG_DIRECTORY), "dashboard", "fetch-pull-requests.py")
 write_lock = threading.Lock()
+pull_requests_lock = threading.Lock()
 
 
-def load_generator():
-	specification = importlib.util.spec_from_file_location("build_view", GENERATOR_PATH)
+def load_script(name, path):
+	"""The names of the scripts have dashes, so a normal import cannot load them."""
+	specification = importlib.util.spec_from_file_location(name, path)
 	module = importlib.util.module_from_spec(specification)
 	specification.loader.exec_module(module)
 	return module
+
+
+def load_generator():
+	return load_script("build_view", GENERATOR_PATH)
 
 
 def watched_files(generator):
@@ -254,6 +263,15 @@ def move_entry(identifier, target, position):
 		return {"files": changed_files, "renumbered": renumbered}
 
 
+def refresh_pull_requests():
+	"""Load the script each time, so a change of its rules needs no restart. Answer the error, or None."""
+	with pull_requests_lock:
+		try:
+			return load_script("fetch_pull_requests", PULL_REQUESTS_SCRIPT_PATH).PullRequestFetcher().refresh()
+		except Exception as error:
+			return "fetch-pull-requests.py failed: " + str(error)
+
+
 class StatusHandler(BaseHTTPRequestHandler):
 	generator = None
 
@@ -308,6 +326,10 @@ class StatusHandler(BaseHTTPRequestHandler):
 		if not self.origin_is_allowed():
 			self.send_json(403, {"error": "origin not allowed"}, None)
 			return
+		if self.path == "/pull-requests/refresh":
+			error = refresh_pull_requests()
+			self.send_json(502 if error else 200, {"error": error} if error else {"ok": True}, origin)
+			return
 		if self.path not in ("/status", "/today", "/move"):
 			self.send_json(404, {"error": "unknown path"}, origin)
 			return
@@ -352,8 +374,17 @@ def serve_status(generator):
 	server.serve_forever()
 
 
+def watch_pull_requests():
+	while True:
+		error = refresh_pull_requests()
+		if error:
+			print("pull requests not read at " + time.strftime("%H:%M:%S") + ": " + error, flush=True)
+		time.sleep(PULL_REQUESTS_SECONDS)
+
+
 def main():
 	generator = load_generator()
+	threading.Thread(target=watch_pull_requests, daemon=True).start()
 	threading.Thread(target=serve_status, args=(generator,), daemon=True).start()
 	previous = None
 	while True:

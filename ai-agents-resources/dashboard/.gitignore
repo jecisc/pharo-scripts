@@ -1,0 +1,4 @@
+# Live data read from GitHub: kept local, not tracked.
+pull-requests-data.js
+pull-requests-data.js.tmp
+__pycache__/

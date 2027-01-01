@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='%235b8dd6'%3E%3Crect x='1' y='1' width='6' height='9' rx='1'/%3E%3Crect x='9' y='1' width='6' height='5' rx='1'/%3E%3Crect x='1' y='12' width='6' height='3' rx='1'/%3E%3Crect x='9' y='8' width='6' height='7' rx='1'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="dashboard.css">
+<style>
+body { display: flex; flex-direction: column; height: 100vh; }
+nav { display: flex; gap: 4px; padding: 0 12px; background: var(--surface); overflow-x: auto; flex: none; }
+nav button { padding: 11px 14px 8px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+nav button:hover { color: var(--text); }
+nav button:focus-visible { outline-offset: -3px; }
+nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.badge { margin-left: 7px; padding: 1px 8px; border-radius: 999px; background: var(--running); color: #212529; font-size: 12.5px; }
+.badge:empty { display: none; }
+main { position: relative; flex: 1; }
+iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: none; }
+/* Not display: none, which would lose the scroll position of the backlog page when it reloads itself. */
+iframe.inactive { visibility: hidden; }
+</style>
+</head>
+<body>
+<nav role="tablist" aria-label="Dashboard"></nav>
+<main></main>
+<script src="pull-requests-data.js"></script>
+<script src="live-data.js"></script>
+<script>
+// To add a tab, add a page here. A page can have a badge, a function that answers the number to show.
+const pages = [
+	{ name: "pull-requests", label: "Pull requests", address: "pull-requests.html", badge: () => window.pullRequestData?.pullRequests.filter(pullRequest => pullRequest.group === "todo").length },
+	{ name: "backlog", label: "Backlog", address: "../backlog/view.html" }
+];
+const navigation = document.querySelector("nav");
+const frames = document.querySelector("main");
+
+function createTab(page) {
+	page.button = document.createElement("button");
+	page.button.type = "button";
+	page.button.setAttribute("role", "tab");
+	page.button.append(page.label);
+	page.button.addEventListener("click", () => { window.location.hash = page.name; });
+	page.badgeElement = document.createElement("span");
+	page.badgeElement.className = "badge";
+	page.badgeElement.title = "Waiting for you";
+	page.button.append(page.badgeElement);
+	navigation.append(page.button);
+}
+
+function openFrame(page) {
+	page.frame = document.createElement("iframe");
+	page.frame.title = page.label;
+	page.frame.src = page.address;
+	frames.append(page.frame);
+}
+
+function showSelectedPage() {
+	const selected = pages.find(page => "#" + page.name === window.location.hash) || pages[0];
+	if (!selected.frame) openFrame(selected);
+	pages.forEach(page => {
+		page.button.setAttribute("aria-selected", String(page === selected));
+		page.frame?.classList.toggle("inactive", page !== selected);
+	});
+	document.title = selected.label + " · Dashboard";
+}
+
+function updateBadges() {
+	pages.forEach(page => { page.badgeElement.textContent = page.badge?.() || ""; });
+}
+
+pages.forEach(createTab);
+window.addEventListener("hashchange", showSelectedPage);
+showSelectedPage();
+updateBadges();
+keepDataFresh("pull-requests-data.js", updateBadges);
+</script>
+</body>
+</html>

@@ -49,7 +49,7 @@ check() {  # check COMMAND HINT
 check git     "Install Xcode Command Line Tools: xcode-select --install"
 check python3 "Install Python 3 (for example: brew install python)"
 check jq      "Needed by the status line. Install: brew install jq"
-check gh      "Needed by scripts/weekly-activity.py. Install: brew install gh, then run: gh auth login"
+check gh      "Needed by scripts/weekly-activity.py and the dashboard. Install: brew install gh, then run: gh auth login"
 check claude  "Install Claude Code, then re-run this script."
 check opencode "Install opencode, then re-run this script."
 
@@ -95,7 +95,7 @@ mkdir -p "$REPO/backlog/archive"
 [ -e "$REPO/backlog/user-backlog.md" ]  || { printf '# User backlog\n\n---\n' > "$REPO/backlog/user-backlog.md"; ok "created empty user-backlog.md"; }
 info "Your previous lists are not in git. Copy them over from your old machine if you want them."
 
-section "Backlog view: launch agent (rebuilds backlog/view.html on change)"
+section "Dashboard: launch agent (rebuilds backlog/view.html on change, reads the open pull requests with gh)"
 AGENT_PLIST="$HOME/Library/LaunchAgents/com.cyril.backlog-view.plist"
 if [ -e "$AGENT_PLIST" ]; then
   ok "$AGENT_PLIST already exists (left unchanged)"
