@@ -7,7 +7,8 @@
   "enabledPlugins": {
     "gitkraken-hooks@gitkraken": true,
     "mattpocock-skills@claude-plugins-official": true,
-    "task-list@cyril-mods": true
+    "task-list@cyril-mods": true,
+    "pharo-agent@evref-bl": true
   },
   "extraKnownMarketplaces": {
     "gitkraken": {
@@ -22,6 +23,12 @@
         "path": "{{HOME}}/.claude/my-mods/task-list"
       },
       "autoUpdate": true
+    },
+    "evref-bl": {
+      "source": {
+        "source": "github",
+        "repo": "Evref-BL/pharo-agent-plugin"
+      }
     }
   },
   "spinnerVerbs": {
@@ -45,7 +52,13 @@
     ]
   },
   "theme": "dark",
+  "modelSettings": {
+    "claude-opus-5-6": {
+      "autoCompactWindow": 200000
+    }
+  },
   "env": {
-    "BASH_MAX_OUTPUT_LENGTH": "10000"
-  }
+    "BASH_MAX_OUTPUT_LENGTH": "20000"
+  },
+  "bashOutputMaxChars": 20000
 }

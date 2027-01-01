@@ -53,6 +53,10 @@ These fail the most. The second column was checked in Pharo 15.
 | `and:and:`, `or:or:` | nested `and: [ ... and: [ ... ] ]` |
 | `beginsWith:or:`, `includesSubstring:or:` | `#( 'one' 'two' ) anySatisfy: [ :text \| string includesSubstring: text ]` |
 | `asMilliseconds` | `asMilliSeconds` |
+| `asMicroSeconds` | `asMicroseconds`: the case differs from `asMilliSeconds` |
+| `#Name asClass` | `Smalltalk globals at: #Name ifAbsent: [ nil ]` |
+| `MCWorkingCopy allManagers` | `MCWorkingCopy allWorkingCopies` |
+| `value:value:value:value:value:` | `block valueWithArguments: #( 1 2 3 4 5 )` |
 | `aClass instanceVariableNames` | `aClass instVarNames` |
 | `aClass >> #name ifAbsent:` | `aClass compiledMethodAt: #name ifAbsent: [ nil ]` |
 | `aClass subclass:instanceVariableNames:...` | `(Object << #Name slots: { #first }; tag: 'Tag'; package: 'Package') install` |
@@ -64,5 +68,7 @@ These fail the most. The second column was checked in Pharo 15.
 | `string first: 80` when it is shorter | `string truncateTo: 80` |
 | `element allChildrenBreadthFirst` | `allChildrenBreadthFirstDo:` |
 | `BlParallelUniverse all` | `BlSpace allInstances select: [ :space \| space isOpened ]` |
+
+`lookupSelector:` answers nil when the method does not exist. Check it before you send `sourceCode`: this is the most frequent error on nil.
 
 When a message is not in this table, look for it with the search tools before you send it.
