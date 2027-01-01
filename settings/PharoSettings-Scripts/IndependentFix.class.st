@@ -14,6 +14,7 @@ My class side holds the fixes of the current review. `IndependentFixesPresenter`
 ## Implementation Notes
 
 - My uncommitted code lives in the image only. It is lost if the image is not saved, and if the branch is changed with Iceberg instead of `IndependentFix>>#show`.
+- When all the code of the commit shown is discarded in the image, such as with Iceberg, this commit keeps the code it had and `IndependentFix>>#show` loads it again. `IndependentFix>>#removeCommit:` is the way to forget it.
 - The files that the image cannot write, such as the documentation or the packages for another version of Pharo, belong to the last commit shown when they are staged in the clone. I show them staged too, so that the commit of Iceberg takes them.
 - Iceberg makes no commit when no code is changed. `IndependentFix>>#commitFilesWithMessage:` commits the files with git in this case.
 - The checkout of Iceberg overwrites the files of the clone that are changed outside of the image, so I refuse it when some are not staged, or are staged when no fix is shown.
@@ -107,7 +108,7 @@ IndependentFix >> addCommit: aMessage [
 
 	| isLastShown commit |
 	self isShown ifTrue: [ self keepChanges ].
-	isLastShown := self isShown and: [ shownCommits last = commits last ].
+	isLastShown := self isShown and: [ shownCommits last = commits last and: [ self isCodeDiscarded not ] ].
 	commit := self prepareCommit: aMessage.
 	isLastShown
 		ifTrue: [ self beShowing: self pendingCommits ]
@@ -420,6 +421,13 @@ IndependentFix >> isCheckedOut [
 ]
 
 { #category : 'testing' }
+IndependentFix >> isCodeDiscarded [
+	"My commit shown has code, but the image holds the code of my branch. It was discarded outside of me, such as with Iceberg."
+
+	^ self isShown and: [ shownCommits last snapshots isNotEmpty and: [ repository isModified not ] ]
+]
+
+{ #category : 'testing' }
 IndependentFix >> isCommitted [
 	"A commit corrected after it was made is to review again."
 
@@ -443,7 +451,7 @@ IndependentFix >> isShown [
 
 { #category : 'actions' }
 IndependentFix >> keepChanges [
-	"Keep the uncommitted code of the image and the staged files of the clone in the last commit shown."
+	"Keep the uncommitted code of the image and the staged files of the clone in the last commit shown. When the code was discarded, the commit keeps the code it had."
 
 	| commit fileNames |
 	self noticeCommits.
@@ -452,8 +460,10 @@ IndependentFix >> keepChanges [
 	fileNames := self shownFileNames
 		             addAll: self stagedFileNames;
 		             yourself.
-	commit forgetChanges.
-	self keepCodeIn: commit.
+	self isCodeDiscarded ifFalse: [
+			commit forgetCode.
+			self keepCodeIn: commit ].
+	commit forgetFiles.
 	self keepFiles: fileNames in: commit
 ]
 
@@ -724,7 +734,7 @@ IndependentFix >> show [
 
 	self isShown ifTrue: [
 			self keepChanges.
-			shownCommits last = self commitToReview ifTrue: [ ^ self ] ].
+			(shownCommits last = self commitToReview and: [ self isCodeDiscarded not ]) ifTrue: [ ^ self ] ].
 	self showCommit: self commitToReview
 ]
 

@@ -247,6 +247,20 @@ IndependentFixTest >> testAddACommitAfterTheOthersAreMade [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testAddCommitAfterTheCodeIsDiscarded [
+	"The new commit starts from the code of the commit before it."
+
+	firstFix show.
+	self mock compile: 'first ^ 1'.
+	firstFix keepChanges.
+	repository discardChanges.
+	firstFix addCommit: 'Second commit'.
+	self assert: (self valueOf: #first) equals: 1.
+	firstFix keepChanges.
+	self assertEmpty: firstFix commits last snapshots
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testAddPicturesToPullRequest [
 	"Only the pictures that the description names are sent, because the user can have removed some of them."
 
@@ -777,6 +791,22 @@ IndependentFixTest >> testShowAfterACommit [
 	firstFix show.
 	self assert: (self mock includesSelector: #first).
 	self deny: repository isModified
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testShowAfterTheCodeIsDiscarded [
+
+	self prepareTwoCommits.
+	firstFix showCommit: firstFix commits last.
+	repository discardChanges.
+	firstFix showCommit: firstFix commits last.
+	self assert: (self valueOf: #second) equals: 2.
+	self assert: (self valueOf: #shared) equals: 2.
+	firstFix show.
+	repository discardChanges.
+	firstFix show.
+	self assert: (self valueOf: #shared) equals: 1.
+	self deny: (self mock includesSelector: #second)
 ]
 
 { #category : 'tests' }

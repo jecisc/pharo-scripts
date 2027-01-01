@@ -124,8 +124,21 @@ IndependentFixCommit >> files [
 { #category : 'actions' }
 IndependentFixCommit >> forgetChanges [
 
+	self
+		forgetCode;
+		forgetFiles
+]
+
+{ #category : 'actions' }
+IndependentFixCommit >> forgetCode [
+
 	previousSnapshots := Dictionary new.
-	snapshots := Dictionary new.
+	snapshots := Dictionary new
+]
+
+{ #category : 'actions' }
+IndependentFixCommit >> forgetFiles [
+
 	previousFiles := Dictionary new.
 	files := Dictionary new
 ]
