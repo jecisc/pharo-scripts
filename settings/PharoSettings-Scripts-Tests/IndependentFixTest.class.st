@@ -56,6 +56,15 @@ IndependentFixTest >> commitFirstFix [
 ]
 
 { #category : 'helpers' }
+IndependentFixTest >> commitOnAllBranches: aMessage [
+	"Commit the code of the image, and make the two fixes start from this commit."
+
+	self commit: aMessage.
+	#( 'first-fix' 'second-fix' ) do: [ :name | self git: 'branch -f ' , name , ' HEAD' ].
+	self recreateFixes
+]
+
+{ #category : 'helpers' }
 IndependentFixTest >> commitPackageNotLoaded [
 	"A package that is in the repository but not in the image, such as one for another version of Pharo."
 
@@ -787,6 +796,25 @@ IndependentFixTest >> testShowAgainAFixThatRemovesAnExtension [
 	firstFix show.
 	self deny: (self mock includesSelector: #extension).
 	self assert: repository isModified
+]
+
+{ #category : 'tests' }
+IndependentFixTest >> testShowAnEarlierCommitRestoresAClassChangedOnBothSides [
+	"Iceberg discards the change of the class side, but leaves the one of the definition. The first commit does not change the package, so loading it does not repair the class."
+
+	| tagName |
+	tagName := self mock packageTagName.
+	self mock class compile: 'create ^ 1'.
+	self commitOnAllBranches: 'Add a method to the class side'.
+	firstFix show.
+	self createClassNamed: #IndependentFixAddedMock inPackage: self addedPackageName.
+	firstFix addCommit: 'Move the mock'.
+	self mock class compile: 'create ^ 2'.
+	self mock packageTag: 'Moved'.
+	firstFix showCommit: firstFix commits first.
+	self assert: self mock packageTagName equals: tagName.
+	firstFix showCommit: firstFix commits last.
+	self assert: self mock packageTagName equals: #Moved
 ]
 
 { #category : 'tests' }

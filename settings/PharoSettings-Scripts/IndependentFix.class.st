@@ -814,10 +814,15 @@ IndependentFix >> title [
 
 { #category : 'private' }
 IndependentFix >> unloadChanges [
-	"Come back to the last commit of my branch without a checkout."
+	"Come back to the last commit of my branch without a checkout. Iceberg leaves the definition of a class (its tag, slots or comment) when its class side is discarded too, so the packages still modified get the code of the commit."
 
+	| committedNames snapshots |
 	repository discardChanges.
-	self removePackagesMissingFrom: self branch commit packageNames
+	committedNames := self branch commit packageNames.
+	self removePackagesMissingFrom: committedNames.
+	snapshots := Dictionary new.
+	repository modifiedPackages do: [ :package | (committedNames includes: package name) ifTrue: [ snapshots at: package name put: (self committedSnapshotOf: package name) ] ].
+	self installSnapshots: snapshots
 ]
 
 { #category : 'private' }
