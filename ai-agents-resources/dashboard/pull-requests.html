@@ -33,6 +33,11 @@ tr:last-child td { border-bottom: none; }
 .status-other { --status: #8d959d; --strength: 0%; }
 tbody tr { background: color-mix(in srgb, var(--status) var(--strength), var(--surface)); }
 tbody td:first-child { box-shadow: inset 4px 0 0 var(--status); }
+#projects { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+#projects button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+#projects button:hover { border-color: var(--accent); }
+#projects button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+#projects span { margin-left: 6px; opacity: 0.75; }
 #legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
 #legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid var(--status); border-radius: 3px; vertical-align: -1px; background: color-mix(in srgb, var(--status) var(--strength), var(--surface)); }
 .title { width: 34%; } .next { width: 29%; } .checks { width: 14%; } .reviews { width: 14%; } .updated { width: 9%; }
@@ -55,6 +60,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 	<span id="freshness" role="status"></span>
 </div>
 <p id="error" role="alert" hidden></p>
+<div id="projects" role="group" aria-label="Show one project"></div>
 <div id="legend"></div>
 <div id="groups"></div>
 <script src="pull-requests-data.js"></script>
@@ -82,7 +88,10 @@ const reviewLabels = { APPROVED: "approved", CHANGES_REQUESTED: "requested chang
 const searchField = document.getElementById("search");
 const refreshButton = document.getElementById("refresh");
 const errorElement = document.getElementById("error");
+const projectsElement = document.getElementById("projects");
 let refreshError = null;
+// The repository of the selected chip, or null for all of them.
+let selectedProject = null;
 
 function create(tag, className, ...children) {
 	const element = document.createElement(tag);
@@ -157,6 +166,38 @@ function renderLegend() {
 	document.getElementById("legend").replaceChildren(...statuses.map(status => create("span", "status-" + status.name, status.label)));
 }
 
+function selectProject(repository) {
+	selectedProject = repository;
+	projectsElement.querySelectorAll("button").forEach(chip => chip.setAttribute("aria-pressed", String(chip.project === selectedProject)));
+	renderGroups(window.pullRequestData?.pullRequests || []);
+}
+
+function projectChip(repository, label, count) {
+	const chip = create("button", "", label, create("span", "", String(count)));
+	chip.type = "button";
+	chip.title = repository || "All projects";
+	chip.project = repository;
+	chip.setAttribute("aria-pressed", String(repository === selectedProject));
+	// A click on the selected project shows all of them again.
+	chip.addEventListener("click", () => selectProject(repository === selectedProject ? null : repository));
+	return chip;
+}
+
+function renderProjects(pullRequests) {
+	const counts = new Map();
+	pullRequests.forEach(({ repository }) => counts.set(repository, (counts.get(repository) || 0) + 1));
+	if (!counts.has(selectedProject)) selectedProject = null;
+	const projects = [...counts].sort(([firstName, firstCount], [secondName, secondCount]) => secondCount - firstCount || firstName.localeCompare(secondName));
+	const shortName = repository => repository.split("/")[1];
+	// Two owners can have a project of the same name, such as a fork.
+	const label = repository => projects.filter(([other]) => shortName(other) === shortName(repository)).length > 1 ? repository : shortName(repository);
+	projectsElement.replaceChildren(projectChip(null, "All", pullRequests.length), ...projects.map(([repository, count]) => projectChip(repository, label(repository), count)));
+}
+
+function matchesProject(pullRequest) {
+	return selectedProject === null || pullRequest.repository === selectedProject;
+}
+
 function matchesSearch(pullRequest) {
 	const text = [pullRequest.title, pullRequest.repository + "#" + pullRequest.number, ...pullRequest.reviews.map(review => review.author), ...pullRequest.waiting.map(step => step.text)].join(" ");
 	return text.toLowerCase().includes(searchField.value.trim().toLowerCase());
@@ -164,10 +205,10 @@ function matchesSearch(pullRequest) {
 
 function renderGroups(pullRequests) {
 	const sections = groups.flatMap(group => {
-		const members = pullRequests.filter(pullRequest => pullRequest.group === group.name && matchesSearch(pullRequest));
+		const members = pullRequests.filter(pullRequest => pullRequest.group === group.name && matchesProject(pullRequest) && matchesSearch(pullRequest));
 		return members.length === 0 ? [] : [create("section", "", create("h2", "", group.label + " ", create("span", "", String(members.length))), tableFor(members))];
 	});
-	const message = searchField.value.trim() ? "No pull request matches this search." : "No open pull request.";
+	const message = searchField.value.trim() ? "No pull request matches this search" + (selectedProject ? " in " + selectedProject : "") + "." : "No open pull request.";
 	document.getElementById("groups").replaceChildren(...(sections.length > 0 ? sections : [create("p", "empty", message)]));
 }
 
@@ -189,6 +230,7 @@ function update() {
 	renderStatus(data);
 	if (renderedData === data.fetchedAt) return;
 	renderedData = data.fetchedAt;
+	renderProjects(data.pullRequests);
 	renderGroups(data.pullRequests);
 }
 

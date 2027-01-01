@@ -38,7 +38,7 @@ The two lists and `archive/` are listed in `backlog/.gitignore`, so git does not
 Open `http://127.0.0.1:8765/` in a browser. The address keeps the selected tab (`#backlog`). `dashboard/index.html` also opens from disk, but its Agent monitor tab then leads to the served address.
 
 - `index.html`: the tabs. To add one, write its page and add it to the `pages` list of this file.
-- `pull-requests.html`: your open pull requests, grouped by who has to act, with the next step, the checks and the reviews. The color of a line is the status of its pull request.
+- `pull-requests.html`: your open pull requests, grouped by who has to act, with the next step, the checks and the reviews. The color of a line is the status of its pull request. Click the chip of a project to see only its pull requests.
 - `fetch-pull-requests.py`: reads the pull requests with `gh`, decides the next step of each one (class `PullRequest`) and writes `pull-requests-data.js`, which git does not track. Run it by hand to refresh the data.
 - `agent-monitor-relay.py`: passes `pharo-agent-monitor` (port 4350, to start yourself) on at port 8766. The monitor forbids every page to embed it, and the relay allows only the dashboard.
 - `live-data.js` and `dashboard.css`: shared by the pages.
