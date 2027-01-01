@@ -52,7 +52,7 @@ script := [ :name | OpalCompiler new source: (FileLocator home / 'Library/Prefer
 (script value: 'prepare-image') value: '/path/of/the/clone' value: 'src'
 ```
 
-Chanel is a tool of the image: never add it to the baseline of the project. The script loads version 3.6 or later. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+Chanel is a tool of the image: never add it to the baseline of the project. The script loads version 3.8 or later. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
 
 Each line of the manual checks gives a check, its number of results and their names. Use it to plan the commits, then in the batches. A check without a line has no violation, except the outdated class comments: the ones that are wrong without naming anything unknown are not listed. After a change, list them again with `(ChanelManualChecks on: packages) contents`.
 
@@ -82,14 +82,14 @@ When the report has a `CHECK` or a `FAILED`, or a test class was renamed, read [
 
 ## Package comments
 
-Every package of the project has a comment, test packages included, except the baselines (`BaselineOf*`): ignore them when `ChanelManualChecks` lists them. Write the missing ones with the pharo-package-comment skill, which says where Pharo keeps them and what they hold.
+Every package of the project has a comment, test packages included, except the baselines. Write the missing ones with the pharo-package-comment skill, which says where Pharo keeps them and what they hold.
 
 ## Protocols
 
 The group `protocols` moves `initialize`, `reset`, the tests and the old protocol names, classifies the unclassified methods, and moves the overrides to the protocol of the method they override. Then do these with its report:
 
 - **Classified methods**: the system guesses. Correct the protocols that do not fit, and give one to the methods still unclassified.
-- **Methods already in a wrong protocol**: Chanel does not move them. `ChanelManualChecks` lists the methods beginning with `is` or `has` outside of `testing`: move the ones that answer a boolean without changing anything. It also lists the methods of `testing` that do not return a boolean: move them to the protocol of what they answer, often `accessing`. Then read the list of the methods by protocol, and move only the clear cases: a class-side method that answers a new instance goes to `instance creation`, and one there that creates nothing leaves it; another method that answers a boolean without changing anything goes to `testing`; a helper of a test class goes from `tests` to `helpers`. An override follows the method it overrides instead. When the protocol is only debatable, or is one that the project chose for its domain, leave the method.
+- **Methods already in a wrong protocol**: Chanel does not move them. `ChanelManualChecks` lists the methods beginning with `is` or `has` outside of `testing`: move the ones that answer a boolean without changing anything. It also lists the methods of `testing` that do not return a boolean: move them to the protocol of what they answer, often `accessing`. Then read the list of the methods by protocol, and move only the clear cases: a class-side method that answers a new instance goes to `instance creation`, and one there that creates nothing leaves it; another method that answers a boolean without changing anything goes to `testing`. An override follows the method it overrides instead. When the protocol is only debatable, or is one that the project chose for its domain, leave the method.
 - **Overrides moved**: each line gives the overridden method, its protocol and the old protocols of its overrides. When the old protocol was the right one, such as `hasChanges [accessing] <- testing`, the superclass is wrong: correct its protocol and run the group again.
 - **Overrides of methods outside of the packages** left in another protocol: they override a deprecated method: leave them, and name them in the report.
 - **`initialization`**: when the overridden method is in `initialization` but the override only adds a setting of its own, without a call to `super`, put it back in its old protocol.
