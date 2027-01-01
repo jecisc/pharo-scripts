@@ -18,8 +18,10 @@ Plan the list of commits, then prepare them all, in order, as the commits of one
 - Never commit or open a PR without the user's explicit OK, in that message.
 - Write every class comment with the pharo-class-comment skill, every package comment with the pharo-package-comment skill, and every commit message with the clear-commit-messages skill. Load the two comment skills only when a comment is missing or outdated.
 - Format each method you change by hand with the Pharo formatter (`ast formattedCode`, line endings converted as the project's AGENTS.md says). Chanel formats the methods it rewrites. Never recompile a method only to reformat it: a change of whitespace or of the final period, or a move to another protocol, does not update its code.
-- Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, the tests of the classes it changes, `fix keepChanges`, then save the image. If a batch changed nothing, keep its empty commit for the next batch, with the new subject: `fix commits last message: 'Subject'`. Do not run a batch before adding its commit: `addCommit:` puts the code already written in the commit before. If the last batch changed nothing, remove its empty commit: `fix removeCommit: fix commits last`. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
-- Run all the tests once, after the last batch, and only in the image of the review: the CI of the project checks the other versions of Pharo after the push. If the project has no CI, or if its CI misses a version that the project supports, run the tests once, after the last batch, in the oldest version that the CI does not check.
+- Work in batches, one prepared commit per batch: `fix addCommit: 'Subject'`, the changes of this batch only, its tests, `fix keepChanges`, then save the image. If a batch changed nothing, keep its empty commit for the next batch, with the new subject: `fix commits last message: 'Subject'`. Do not run a batch before adding its commit: `addCommit:` puts the code already written in the commit before. If the last batch changed nothing, remove its empty commit: `fix removeCommit: fix commits last`. Start the next batch without waiting: the user validates each commit in the window. If a batch needs a decision of the user, ask before preparing the ones that depend on it.
+- **Run all the tests only once**, after the last batch, in the image of the review. This replaces the rules on tests of multiple-independent-fixes-process, and there is no run before the cleaning. If some fail, run only these again, with the fix hidden to know if they are old, then with `showCommit:` to find the commit to correct.
+- The tests of a batch are the test classes of the classes whose code it changes, never a whole package. Batches of comments, protocols or tags have none.
+- The CI checks the other versions of Pharo after the push. If it misses a version that the project supports, run the tests once in the oldest one it misses.
 - When the user requests a change in a commit, correct this commit (section "Requested changes" of `FOLLOW-UP.md` in multiple-independent-fixes-process): the commits after it follow.
 
 ## Checklist
@@ -78,7 +80,7 @@ It stops after the first group that changes something, because each group is one
 
 ### Check the report
 
-When the report has a `CHECK` or a `FAILED`, or a test class was renamed, read [CHECKS.md](CHECKS.md): it says how to decide for each reason. The batch is ready when every `CHECK` has its decision and the tests of the changed classes pass.
+When the report has a `CHECK` or a `FAILED`, or a test class was renamed, read [CHECKS.md](CHECKS.md): it says how to decide for each reason. The batch is ready when every `CHECK` has its decision and its tests pass.
 
 ## Package comments
 
