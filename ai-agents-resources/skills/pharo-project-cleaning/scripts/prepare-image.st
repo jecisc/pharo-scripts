@@ -11,15 +11,19 @@ Answer the packages that differ from the clone (there must be none), the package
 			githubUser: 'jecisc' project: 'Chanel' commitish: version path: 'src';
 			baseline: 'Chanel';
 			onConflictUseIncoming;
+			onWarningLog;
+			silently;
 			load: 'Tooling' ].
 	loadChanel value: 'v3.x.x'.
 	"Iceberg can keep an old v3.x.x tag. This method is new in the oldest version that the skill needs."
-	((Smalltalk globals at: #ChanelProtocolsCleaner) includesSelector: #moveHelpersOutOfTests:) ifFalse: [ loadChanel value: 'v3.8.0' ].
+	(CompiledMethod includesSelector: #isClassInitializer) ifFalse: [ loadChanel value: 'v3.9.0' ].
 	"The project comes last, because Chanel loads TinyLogger, which can be the project to clean. The message get replaces its baseline too."
 	Metacello new
 		baseline: (baselineName withoutPrefix: 'BaselineOf');
 		repository: 'tonel://' , source fullName;
 		onConflictUseIncoming;
+		onWarningLog;
+		silently;
 		get;
 		load.
 	ZnLogEvent stopLoggingToTranscript.

@@ -26,7 +26,7 @@ Plan the list of commits, then prepare them all, in order, as the commits of one
 
 Work through these in order. Each one is a batch.
 
-1. Class comments: write the missing ones and update the outdated ones with pharo-class-comment. `ChanelManualChecks` lists the missing ones, and the suspects: the comments with unknown names, without some of the variables, or that several classes have. Read only the suspects against the code of their class, not the other comments. A suspect can be right, such as a comment that names an example. A comment is outdated when it contradicts the code, names a class, method or variable that no longer exists, or has a list of variables that misses one. Correct only what is outdated and keep the rest of the text: a comment that is right but in another style stays as it is.
+1. Class comments: write the missing ones and update the outdated ones with pharo-class-comment. `ChanelManualChecks` lists the missing ones, and the suspects: the comments with unknown names, without some of the variables, with variables that do not exist, or that several classes have. Read only the suspects against the code of their class, not the other comments. A suspect can be right, such as a comment that names an example. A comment is outdated when it contradicts the code, names a class, method or variable that no longer exists, or has a list of variables that misses one. Correct only what is outdated and keep the rest of the text: a comment that is right but in another style stays as it is.
 2. Package comments: see [Package comments](#package-comments).
 3. Protocols: Chanel, group `protocols`, then [Protocols](#protocols).
 4. Package tags: see [Package tags](#package-tags).
@@ -52,7 +52,7 @@ script := [ :name | OpalCompiler new source: (FileLocator home / 'Library/Prefer
 (script value: 'prepare-image') value: '/path/of/the/clone' value: 'src'
 ```
 
-Chanel is a tool of the image: never add it to the baseline of the project. The script loads version 3.8 or later. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
+Chanel is a tool of the image: never add it to the baseline of the project. The script loads version 3.9 or later. Chanel works from Pharo 9 to 15. In another version, apply by hand the rules of `resources/doc/documentation.md` of Chanel.
 
 Each line of the manual checks gives a check, its number of results and their names. Use it to plan the commits, then in the batches. A check without a line has no violation, except the outdated class comments: the ones that are wrong without naming anything unknown are not listed. After a change, list them again with `(ChanelManualChecks on: packages) contents`.
 
@@ -74,7 +74,7 @@ It stops after the first group that changes something, because each group is one
 - Before Pharo 12, `PackageOrganizer` is `RPackageOrganizer`, in the scripts too.
 - If the project also supports another Smalltalk, such as GemStone, ask the user before the groups `expressions`, `tests` and `conditionals`: the new messages can be missing there.
 - To split a big batch, give fewer packages, but give all of them to the group `protocols`: an override follows its superclass, which must be clean too.
-- The report writes the old and new code of the changes to check in a file: read that file, not the diff.
+- The report writes a file with the old and new code of the changes to check, then the names of all the changed methods: read that file, not the diff.
 
 ### Check the report
 
