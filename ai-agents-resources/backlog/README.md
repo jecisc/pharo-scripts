@@ -49,6 +49,6 @@ When an entry's **Status** becomes `done` or `wontfix`, run `python3 backlog/arc
 
 ## Browsing the backlogs
 
-Open `dashboard/index.html#backlog` in a browser, or `backlog/view.html` for this page alone. It lists the cross-session tasks, the Claude tasks and the archive, with filters for source, status, project (tag), priority and difficulty. The filters are remembered in the browser. Each entry's detail row has an **Add to today** button, which adds the `today` tag to the entry's **Tags** line (and **Remove from today** takes it off). Filter on the `today` tag to see the day's tasks.
+Open `http://127.0.0.1:8765/dashboard/index.html#backlog` in a browser, or `backlog/view.html` for this page alone. It lists the cross-session tasks, the Claude tasks and the archive, with filters for source, status, project (tag), priority and difficulty. The filters are remembered in the browser. Each entry's detail row has an **Add to today** button, which adds the `today` tag to the entry's **Tags** line (and **Remove from today** takes it off). Filter on the `today` tag to see the day's tasks.
 
 A launch agent (`com.cyril.backlog-view`) runs `watch-view.py`, which rebuilds `view.html` when a backlog file changes, and the page reloads itself every 5 seconds. It also reads the open pull requests for the dashboard. The agent starts at login. The plist template is `claude/templates/com.cyril.backlog-view.plist`; `setup.sh` installs it in `~/Library/LaunchAgents`. Its log is `~/Library/Logs/backlog-view.log`. To rebuild by hand, run `python3 build-view.py`.

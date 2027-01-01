@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Keep the pages of the dashboard up to date: the backlogs and the open pull requests.
 
-Runs in the background (launch agent com.cyril.backlog-view). It does three things:
+Runs in the background (launch agent com.cyril.backlog-view). It does five things:
 - it rebuilds view.html when a backlog file changes;
 - it reads the open pull requests from GitHub every PULL_REQUESTS_SECONDS;
-- it answers POST requests on 127.0.0.1 only, so the pages can change a task or refresh the pull requests.
-Only requests from the page (Origin "null", a file opened from disk) or from a command line
-without an Origin are accepted, so a web page on the internet cannot change the backlogs.
+- it serves the dashboard at http://127.0.0.1:8765/, on this machine only;
+- it answers POST requests at the same address, so the pages can change a task or refresh the pull requests;
+- it runs the relay that lets the dashboard embed the agent monitor (dashboard/agent-monitor-relay.py).
+POST requests are accepted from the dashboard, from a page opened from disk (Origin "null") and from a command line without an Origin.
+A web page on the internet can hide its origin and send "null" too: see A-381.
 """
 
 import datetime
@@ -18,12 +20,15 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 POLL_SECONDS = 2
 PULL_REQUESTS_SECONDS = 300
 HOST = "127.0.0.1"
 PORT = 8765
+RELAY_PORT = 8766
+DASHBOARD_ADDRESS = f"http://{HOST}:{PORT}"
 ALLOWED_STATUSES = ("open", "in-progress", "waiting-review", "done", "wontfix")
 CLOSED_STATUSES = ("done", "wontfix")
 IDENTIFIER_PATTERN = re.compile(r"^[UA]-\d+$")
@@ -31,7 +36,13 @@ SOURCE_FILES = ["user-backlog.md", "agent-findings.md"]
 BACKLOG_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 GENERATOR_PATH = os.path.join(BACKLOG_DIRECTORY, "build-view.py")
 ARCHIVE_SCRIPT_PATH = os.path.join(BACKLOG_DIRECTORY, "archive-resolved.py")
-PULL_REQUESTS_SCRIPT_PATH = os.path.join(os.path.dirname(BACKLOG_DIRECTORY), "dashboard", "fetch-pull-requests.py")
+RESOURCES_DIRECTORY = os.path.dirname(BACKLOG_DIRECTORY)
+PULL_REQUESTS_SCRIPT_PATH = os.path.join(RESOURCES_DIRECTORY, "dashboard", "fetch-pull-requests.py")
+RELAY_SCRIPT_PATH = os.path.join(RESOURCES_DIRECTORY, "dashboard", "agent-monitor-relay.py")
+HOME_PAGE = "/dashboard/index.html"
+# Only the files of the pages are served: not the scripts, nor the backlogs themselves.
+SERVED_PATH_PATTERN = re.compile(r"^/(dashboard|backlog)/([a-z-]+\.(html|css|js))$")
+CONTENT_TYPES = {"html": "text/html", "css": "text/css", "js": "text/javascript"}
 write_lock = threading.Lock()
 pull_requests_lock = threading.Lock()
 
@@ -277,7 +288,42 @@ class StatusHandler(BaseHTTPRequestHandler):
 
 	def origin_is_allowed(self):
 		origin = self.headers.get("Origin")
-		return origin is None or origin == "null"
+		return origin in (None, "null", DASHBOARD_ADDRESS)
+
+	def do_GET(self):
+		# A web site can make its own name lead to this machine. Its name is then in Host.
+		if self.headers.get("Host") != f"{HOST}:{PORT}":
+			self.send_error(403, "Not this address")
+			return
+		path = urllib.parse.urlsplit(self.path).path
+		if path == "/":
+			self.send_response(302)
+			self.send_header("Location", HOME_PAGE)
+			self.end_headers()
+			return
+		match = SERVED_PATH_PATTERN.match(path)
+		if match is None:
+			self.send_error(404)
+			return
+		self.send_file(os.path.join(RESOURCES_DIRECTORY, match.group(1), match.group(2)), CONTENT_TYPES[match.group(3)])
+
+	def send_file(self, path, content_type):
+		"""The headers keep other web sites from embedding the pages and from running the data scripts to read them."""
+		try:
+			with open(path, "rb") as file:
+				payload = file.read()
+		except FileNotFoundError:
+			self.send_error(404)
+			return
+		self.send_response(200)
+		self.send_header("Content-Type", content_type + "; charset=utf-8")
+		self.send_header("Content-Length", str(len(payload)))
+		self.send_header("Cache-Control", "no-store")
+		self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+		self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+		self.send_header("X-Content-Type-Options", "nosniff")
+		self.end_headers()
+		self.wfile.write(payload)
 
 	def send_json(self, code, body, origin):
 		payload = json.dumps(body).encode("utf-8")
@@ -374,6 +420,10 @@ def serve_status(generator):
 	server.serve_forever()
 
 
+def serve_agent_monitor():
+	load_script("agent_monitor_relay", RELAY_SCRIPT_PATH).AgentMonitorRelay(RELAY_PORT, DASHBOARD_ADDRESS).serve_forever()
+
+
 def watch_pull_requests():
 	while True:
 		error = refresh_pull_requests()
@@ -386,6 +436,7 @@ def main():
 	generator = load_generator()
 	threading.Thread(target=watch_pull_requests, daemon=True).start()
 	threading.Thread(target=serve_status, args=(generator,), daemon=True).start()
+	threading.Thread(target=serve_agent_monitor, daemon=True).start()
 	previous = None
 	while True:
 		current = signature(watched_files(generator))

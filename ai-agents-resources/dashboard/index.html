@@ -30,8 +30,11 @@ iframe.inactive { visibility: hidden; }
 // To add a tab, add a page here. A page can have a badge, a function that answers the number to show.
 const pages = [
 	{ name: "pull-requests", label: "Pull requests", address: "pull-requests.html", badge: () => window.pullRequestData?.pullRequests.filter(pullRequest => pullRequest.group === "todo").length },
-	{ name: "backlog", label: "Backlog", address: "../backlog/view.html" }
+	{ name: "backlog", label: "Backlog", address: "../backlog/view.html" },
+	// The relay of the watcher. It lets only the served dashboard embed the monitor, not a file opened from disk.
+	{ name: "agent-monitor", label: "Agent monitor", address: "http://127.0.0.1:8766/", needsServer: true }
 ];
+const servedAddress = "http://127.0.0.1:8765/dashboard/index.html";
 const navigation = document.querySelector("nav");
 const frames = document.querySelector("main");
 
@@ -57,6 +60,10 @@ function openFrame(page) {
 
 function showSelectedPage() {
 	const selected = pages.find(page => "#" + page.name === window.location.hash) || pages[0];
+	if (selected.needsServer && window.location.protocol === "file:") {
+		window.location.href = servedAddress + "#" + selected.name;
+		return;
+	}
 	if (!selected.frame) openFrame(selected);
 	pages.forEach(page => {
 		page.button.setAttribute("aria-selected", String(page === selected));
