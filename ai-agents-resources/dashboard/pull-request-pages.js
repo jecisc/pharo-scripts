@@ -116,12 +116,16 @@ class GitHubPage extends ListPage {
 	}
 
 	row(pullRequest) {
-		const reference = create("span", "reference", this.projectName(pullRequest.repository) + "#" + pullRequest.number);
+		const reference = create("span", "reference", this.referenceOf(pullRequest));
 		const dates = new Date(pullRequest.updatedAt).toLocaleString() + "\nOpened " + age(pullRequest.createdAt);
 		return create("div", "row",
 			create("div", "title", titled(pullRequest.title, textOrLink(pullRequest.title, pullRequest.url)), titled(pullRequest.repository + "#" + pullRequest.number, reference)),
 			...this.cells(pullRequest),
 			titled(dates, create("span", "age", age(pullRequest.updatedAt).replace(" ago", ""))));
+	}
+
+	referenceOf({ repository, number }) {
+		return this.projectName(repository) + "#" + number;
 	}
 
 	reviewMark({ author, state, url }) {
@@ -229,7 +233,16 @@ class ApprovedPullRequestsPage extends GitHubPage {
 		return this.cards(pullRequests);
 	}
 
-	cells({ author, approvals }) {
-		return [create("div", "notes", "by " + author), create("div", "reviews", ...approvals.map(approval => this.reviewMark({ ...approval, state: "APPROVED" })))];
+	// The project has its own column.
+	referenceOf({ number }) {
+		return "#" + number;
+	}
+
+	cells({ repository, author, approvals }) {
+		return [
+			titled(repository, create("div", "project", this.projectName(repository))),
+			create("div", "notes", "by " + author),
+			create("div", "reviews", ...approvals.map(approval => this.reviewMark({ ...approval, state: "APPROVED" })))
+		];
 	}
 }

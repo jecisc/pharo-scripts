@@ -114,13 +114,18 @@ select, .plain { padding: 7px 12px; border: 1px solid var(--edge); border-radius
 .group { margin-bottom: 8px; border-radius: 10px; background: color-mix(in oklab, var(--tinted) var(--tint), var(--card)); overflow: hidden; }
 .group h3 { display: flex; align-items: center; gap: 9px; padding: 8px 14px 6px; font-size: 14px; font-weight: 600; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 262px) minmax(0, 150px) 78px 64px; align-items: center; gap: 14px; min-height: 35px; padding: 5px 14px; }
-.approved-pull-requests .row { grid-template-columns: minmax(0, 1fr) minmax(0, 190px) minmax(0, 170px) 64px; }
+/* All the approved pull requests share their columns: each column is only as wide as its longest content, and the titles have the rest.
+   The cards need max-content as their height: they hide what overflows, so without it they shrink to fit in the window. */
+.approved-pull-requests .content { display: grid; grid-template-columns: minmax(0, 1fr) auto fit-content(190px) fit-content(170px) auto; grid-auto-rows: max-content; }
+.approved-pull-requests .content > *, .approved-pull-requests .group > * { grid-column: 1 / -1; }
+.approved-pull-requests .group, .approved-pull-requests .row { display: grid; grid-template-columns: subgrid; }
 .group .row { border-top: 1px solid color-mix(in oklab, var(--status) 14%, transparent); }
 .group .row:hover { background: color-mix(in oklab, var(--text) 5%, transparent); }
 .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .title > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .title a:hover { text-decoration: underline; }
 .reference { flex: none; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.project { font-size: 14px; }
 .notes { display: grid; color: var(--soft); font-size: 14px; }
 .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .note.step { color: var(--text); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--accent) 70%, transparent); }
@@ -172,7 +177,8 @@ dd { overflow-wrap: anywhere; }
 	.row .title { grid-area: title; }
 	.row .notes { grid-area: notes; }
 	.row .reviews { grid-area: reviews; justify-content: flex-end; }
-	.row .checks { grid-area: checks; }
+	.row .checks, .row .project { grid-area: checks; }
+	.row .project { justify-self: end; }
 	.row .age { grid-area: age; }
 	.task { grid-template-columns: minmax(0, 1fr) 84px 52px; }
 	.task .tags, .task .difficulty { display: none; }
