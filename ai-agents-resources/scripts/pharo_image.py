@@ -167,12 +167,19 @@ class Clone(Checkout):
 		return self.branch_checkout(branch)
 
 	def branch_checkout(self, branch: str) -> Checkout:
+		"""A worktree for the branch. The one of the main branch is detached: git would refuse to check out this branch in the clone otherwise."""
 		if existing := self.existing_checkout(branch):
 			return existing
 		folder = self.main_folder.with_name(f"{self.main_folder.name}-{branch.replace('/', '-')}")
+		if self.is_main_branch(branch) and self.is_detached_worktree(folder):
+			existing = Checkout(folder)
+			existing.git("merge", "--quiet", "--ff-only", self.reference_of(branch))
+			return existing
 		if folder.exists():
 			raise ImageError(f"{branch} needs a worktree, but {folder} already exists.")
-		if self.has_reference(f"refs/heads/{branch}"):
+		if self.is_main_branch(branch):
+			self.git("worktree", "add", "--quiet", "--detach", str(folder), self.reference_of(branch))
+		elif self.has_reference(f"refs/heads/{branch}"):
 			self.git("worktree", "add", "--quiet", str(folder), branch)
 		else:
 			self.git("worktree", "add", "--quiet", "--track", "-b", branch, str(folder), self.remote_branch(branch))
@@ -180,12 +187,26 @@ class Clone(Checkout):
 		return Checkout(folder)
 
 	def existing_checkout(self, branch: str) -> Checkout | None:
-		for worktree in self.git("worktree", "list", "--porcelain").split("\n\n"):
-			lines = worktree.splitlines()
-			folder = Path(lines[0].removeprefix("worktree "))
-			if f"branch refs/heads/{branch}" in lines and folder.exists():
+		for folder, state in self.worktrees().items():
+			if f"branch refs/heads/{branch}" in state and folder.exists():
 				return Checkout(folder)
 		return None
+
+	def is_detached_worktree(self, folder: Path) -> bool:
+		return folder.exists() and "detached" in self.worktrees().get(folder, [])
+
+	def worktrees(self) -> dict[Path, list[str]]:
+		"""The folder of each worktree, with the lines of git on its state."""
+		descriptions = [worktree.splitlines() for worktree in self.git("worktree", "list", "--porcelain").split("\n\n")]
+		return {Path(lines[0].removeprefix("worktree ")): lines[1:] for lines in descriptions}
+
+	def is_main_branch(self, branch: str) -> bool:
+		"""Whether the branch is the one that the pull requests target, as far as the clone knows."""
+		return self.git("for-each-ref", "--format=%(symref:lstrip=3)", "refs/remotes/origin/HEAD") == branch
+
+	def reference_of(self, branch: str) -> str:
+		"""The local branch when there is one, else the one of the remotes."""
+		return f"refs/heads/{branch}" if self.has_reference(f"refs/heads/{branch}") else self.remote_branch(branch)
 
 	def remote_branch(self, branch: str) -> str:
 		self.git("fetch", "--quiet", "--all")
