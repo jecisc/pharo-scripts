@@ -50,6 +50,7 @@ query($cursor: String) {
 				repository { nameWithOwner viewerPermission }
 				reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
 				latestReviews(first: 20) { nodes { state submittedAt bodyText url author { __typename login } } }
+				reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED, DISMISSED]) { nodes { state submittedAt url author { __typename login } } }
 				reviewThreads(first: 50) { nodes { isResolved comments(last: 1) { nodes { createdAt url author { __typename login } } } } }
 				comments(last: 20) { nodes { createdAt url author { __typename login } } }
 				recentCommits: commits(last: 20) { nodes { commit { committedDate parents { totalCount } } } }
@@ -64,6 +65,7 @@ query($cursor: String) {
 """
 
 # The search of GitHub is not used: its status and review filters miss pull requests in several of these projects.
+# latestOpinionatedReviews is not used either: it leaves out the reviews of the people who cannot write in the repository.
 # mergeStateStatus is not asked either, GitHub fails to compute it for so many pull requests.
 PROJECT_QUERY = """
 query($owner: String!, $name: String!, $cursor: String) {
@@ -74,7 +76,7 @@ query($owner: String!, $name: String!, $cursor: String) {
 				number title url isDraft updatedAt createdAt mergeable reviewDecision
 				author { login }
 				repository { nameWithOwner }
-				latestOpinionatedReviews(first: 20) { nodes { state url author { login } } }
+				reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED, DISMISSED]) { nodes { state url author { login } } }
 				commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 			}
 		}
@@ -135,8 +137,9 @@ class PullRequest:
 
 	@property
 	def reviews(self) -> list[dict[str, Any]]:
-		"""The last review of each person other than the user."""
-		return [review for review in self.node["latestReviews"]["nodes"] if self.is_from_reviewer(review)]
+		"""The last review of each person other than the user. A comment is also a review for GitHub, but it does not replace the approval or the change request that the same person gave before."""
+		last_reviews = {self.login_of(review): review for review in self.node["latestReviews"]["nodes"] + self.node["reviews"]["nodes"]}
+		return [review for review in last_reviews.values() if self.is_from_reviewer(review)]
 
 	def reviewers_in(self, state: str) -> list[str]:
 		return [self.login_of(review) for review in self.reviews if review["state"] == state]
@@ -179,7 +182,7 @@ class PullRequest:
 	def unanswered_messages(self) -> list[dict[str, Any]]:
 		"""Comments and review texts written after the last comment or commit of the user. An approval asks for no answer."""
 		messages = [(comment["createdAt"], comment) for comment in self.node["comments"]["nodes"]]
-		messages += [(review["submittedAt"], review) for review in self.reviews if review["state"] == "COMMENTED" and review["bodyText"]]
+		messages += [(review["submittedAt"], review) for review in self.node["latestReviews"]["nodes"] if review["state"] == "COMMENTED" and review["bodyText"]]
 		return [message for date, message in messages if self.is_from_reviewer(message) and date > self.last_activity_of_user]
 
 	@property
@@ -310,8 +313,9 @@ class ProjectPullRequest:
 		return (contribution["author"] or {}).get("login", "ghost")
 
 	def reviews_in(self, state: str) -> list[dict[str, Any]]:
-		"""GitHub answers here the last approval or change request of each person, the user included."""
-		return [review for review in self.node["latestOpinionatedReviews"]["nodes"] if review["state"] == state]
+		"""Only the last approval or change request of each person counts, and a comment written after it changes nothing. GitHub answers the oldest reviews first."""
+		last_reviews = {self.login_of(review): review for review in self.node["reviews"]["nodes"]}
+		return [review for review in last_reviews.values() if review["state"] == state]
 
 	@property
 	def is_approved(self) -> bool:
