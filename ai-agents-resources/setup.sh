@@ -61,7 +61,8 @@ fi
 
 section "Commands"
 link "$HOME/.local/bin/ci-failures" "$REPO/scripts/ci-failures.py"
-link "$HOME/.local/bin/pharo-image" "$REPO/scripts/pharo-image.py"
+link "$HOME/.local/bin/pharo-image" "$REPO/scripts/pharo_image.py"
+link "$HOME/.local/bin/pharo-test" "$REPO/scripts/pharo-test.py"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "$HOME/.local/bin is not in the PATH, so these commands are not found by their names" ;; esac
 
 section "Claude Code: status line"

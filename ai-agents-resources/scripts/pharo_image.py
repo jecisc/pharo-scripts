@@ -237,20 +237,21 @@ class ProjectImage:
 		self.name = name or re.sub(r"[^A-Za-z0-9]+", "-", f"{self.project_name}-{checkout.branch}").strip("-")
 		self.plexus = Plexus(clone.main_folder)
 
-	def create(self, template: str | None, fresh: bool, replace: bool) -> None:
+	@property
+	def default_template(self) -> str:
+		return self.plexus.newest_template(self.checkout.is_moose_project)
+
+	def create(self, template: str, fresh: bool, replace: bool) -> None:
 		if state := self.plexus.state_of(self.name):
 			if not replace:
 				raise ImageError(f"The image {self.name} already exists. Use --replace to delete it first, or --name to make another one.")
 			if state != "stopped":
 				raise ImageError(f"The image {self.name} is {state}, so it is not replaced. Make sure that nobody uses it, then stop it with:\n{self.plexus.stop_command(self.name)}")
 			self.plexus.run_on(self.name, "delete")
-		template = template or self.plexus.newest_template(self.checkout.is_moose_project)
-		print(f"Creating {self.name} from {template}", flush=True)
 		self.plexus.run_on(self.name, "create", "--template", template, *(["--fresh"] if fresh else []))
 
 	def load(self, groups: list[str]) -> dict[str, Any]:
-		"""Load the project and save the image."""
-		print(f"Loading {self.checkout.description}", flush=True)
+		"""Load the project and save the image, which is then stopped, also when the project cannot be loaded."""
 		arguments = [smalltalk_string(text) for text in (str(self.checkout.folder), self.checkout.source_folder, self.checkout.baseline(self.project_name))]
 		script = f"(OpalCompiler new source: {smalltalk_string(str(LOADING_SCRIPT))} asFileReference contents withInternalLineEndings; evaluate)"
 		code = f"STONJSON toString: ({script} value: {' value: '.join(arguments)} value: {{ {'. '.join(map(smalltalk_string, groups))} }})"
@@ -259,7 +260,6 @@ class ProjectImage:
 			result = self.plexus.evaluate(self.name, code)
 		except (ImageError, KeyboardInterrupt):
 			self.plexus.run_on(self.name, "stop")
-			print(f"The project is not loaded. {self.name} is stopped, use --replace to try again.", file=sys.stderr)
 			raise
 		self.plexus.run_on(self.name, "stop", "--save")
 		return result
@@ -291,8 +291,15 @@ def main() -> int:
 	try:
 		clone = Clone.named(options.project)
 		image = ProjectImage(clone, clone.checkout(options.revision) if options.revision else clone, options.name)
-		image.create(options.template, options.fresh, options.replace)
-		result = image.load(options.group)
+		template = options.template or image.default_template
+		print(f"Creating {image.name} from {template}", flush=True)
+		image.create(template, options.fresh, options.replace)
+		print(f"Loading {image.checkout.description}", flush=True)
+		try:
+			result = image.load(options.group)
+		except (ImageError, KeyboardInterrupt):
+			print(f"The project is not loaded. {image.name} is kept, use --replace to try again.", file=sys.stderr)
+			raise
 		image.start(options.open)
 	except ImageError as error:
 		print(error, file=sys.stderr)
