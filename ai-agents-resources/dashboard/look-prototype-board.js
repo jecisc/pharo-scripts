@@ -90,8 +90,10 @@ class BoardLook extends Look {
 		const keyField = this.choiceField("Columns", [["status", "Columns by status"], ["priority", "Columns by priority"], ["difficulty", "Columns by difficulty"]].map(([value, label]) => new Option(label, value)), key, value => { this.columnKey = value; });
 		const filters = [["status", "Any status", taskStatuses], ["tag", "Any tag"], ["priority", "Any priority", levels.priority], ["difficulty", "Any difficulty", levels.difficulty]].filter(([name]) => name !== key);
 		this.toolbar.replaceChildren(create("div", "chips", ...this.sourceButtons("chip")), create("div", "fields", ...filters.map(([name, label, order]) => this.filterField(name, label, order)), this.sortField(), keyField));
-		const visible = this.tasks.visible;
-		const values = key === "status" ? taskStatuses.filter(status => status !== "wontfix") : [...levels[key]].reverse().concat("");
+		// The columns already show every value of their key: a filter on it, chosen before, is not applied.
+		const visible = this.tasks.visibleWithout(key);
+		const order = key === "status" ? taskStatuses : [...levels[key]].reverse();
+		const values = this.tasks.options(key, order).map(({ value }) => value).concat("");
 		const columns = values.flatMap(value => {
 			const tasks = visible.filter(task => (task[key] || "") === value);
 			if (tasks.length === 0 && value !== "done") return [];

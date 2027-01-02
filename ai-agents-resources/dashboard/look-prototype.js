@@ -171,7 +171,16 @@ class TaskList extends FilteredList {
 	}
 
 	get visible() {
-		return super.visible.sort((first, second) => this.sortValue(first).localeCompare(this.sortValue(second)));
+		return this.visibleWithout(null);
+	}
+
+	// The tasks to show when the filter on this key is not applied.
+	visibleWithout(ignoredKey) {
+		return this.sorted(this.items.filter(task => this.matches(task, ignoredKey)));
+	}
+
+	sorted(tasks) {
+		return tasks.sort((first, second) => this.sortValue(first).localeCompare(this.sortValue(second)));
 	}
 
 	// The tasks without a parent among the given ones, each with its children.
@@ -196,7 +205,7 @@ class TaskList extends FilteredList {
 	}
 
 	childrenOf(task) {
-		return this.items.filter(other => other.parent === task.id);
+		return this.sorted(this.items.filter(other => other.parent === task.id));
 	}
 
 	// The other filters would hide everything when their value is not in the new source.

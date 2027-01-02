@@ -13,18 +13,23 @@ Usage:
 	pharo-test Chanel --template 13 --template 15  (in several versions)
 	pharo-test Bloc --package Bloc-Layout-Tests    (only this package. Can be repeated)
 	pharo-test Chanel --test ChanelTest            (only this class, or this method with "ChanelTest>>testName". Can be repeated)
+	pharo-test Chanel my-branch --compare          (also test the commit where the branch started, and print only the failures that are new)
 	pharo-test Chanel --keep                       (keep the images to look at the failures)
 
-The exit status is 0 when all the tests pass, 1 when some fail and 2 when some could not be run.
+The exit status is 0 when all the tests pass, 1 when some fail and 2 when some could not be run. With --compare, only the new failures count as failures.
 """
 import argparse
 import json
 import os
 import re
 import sys
+import tempfile
 import time
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Event
 
 from pharo_image import Checkout, Clone, ImageError, ProjectImage, smalltalk_string
@@ -33,19 +38,50 @@ from pharo_image import Checkout, Clone, ImageError, ProjectImage, smalltalk_str
 IMAGES_AT_ONCE = 4
 # Enough to see the cause of an error of Pharo, without its whole stack
 ERROR_LINES = 12
+# The names of tests printed for one cause
+NAMES_SHOWN = 5
 # Set by Ctrl-C, so that the images do not go on with their next tests
 interrupted = Event()
+
+
+@dataclass(frozen=True)
+class Failure:
+	"""A cause of failure, with all the tests that it hit."""
+	kind: str
+	tests: tuple[str, ...]
+	cause: str
+
+	@classmethod
+	def from_line(cls, line: str) -> "Failure | None":
+		"""Read a line of test_run, such as: error ATest>>#testOne, ATest>>#testTwo (ZeroDivide): message"""
+		# The name of a parameterized test also has its parameters
+		name = r"\w+>>#[\w:]*\w(?: with .*?)?(?: \(\d+ cases\))?(?=, \w+>>#| \(\w+\)|: |, in |$)"
+		found = re.match(rf"(failed|error) ({name}(?:, {name})*)(.*)", line)
+		return cls(found[1], tuple(re.split(r", (?=\w+>>#)", found[2])), found[3]) if found else None
+
+	def only(self, tests: set[str]) -> "Failure":
+		return Failure(self.kind, tuple(test for test in self.tests if test in tests), self.cause)
+
+	def __str__(self) -> str:
+		return f"{self.kind} {shortened(self.tests)}{self.cause}"
+
+
+def shortened(tests: Sequence[str]) -> str:
+	more = len(tests) - NAMES_SHOWN
+	return ", ".join(tests[:NAMES_SHOWN]) + (f" and {more} more" if more > 0 else "")
 
 
 @dataclass
 class TestResult:
 	"""What the tests gave in one image."""
 	template: str
+	commit: str = ""
+	"""The commit that the tests are compared with, or nothing for the checkout to test."""
 	passed: int = 0
 	failed: int = 0
 	skipped: int = 0
 	seconds: float = 0
-	failures: list[str] = field(default_factory=list)
+	failures: list[Failure] = field(default_factory=list)
 	problems: list[str] = field(default_factory=list)
 	"""Why some tests could not be run."""
 
@@ -54,30 +90,45 @@ class TestResult:
 		summary, *lines = answer.splitlines()
 		ran = re.match(r"Ran (\d+) tests? \((\d+) passed\)", summary)
 		if not ran:
+			# What the branch adds is not in the commit where it started
+			if self.commit and "does not exist" in answer:
+				return
 			self.problems.append(f"{selection}: {answer.strip()}")
 			return
 		skipped = re.search(r"(\d+) skipped", summary)
 		self.passed += int(ran[2])
 		self.failed += sum(int(count) for count in re.findall(r"(\d+) (?:failure|error)", summary))
 		self.skipped += int(skipped[1]) if skipped else 0
-		self.failures += [line for line in lines if line.startswith(("failed ", "error "))]
+		for line in lines:
+			if failure := Failure.from_line(line):
+				self.failures.append(failure)
+			elif line.startswith(("failed ", "error ")):
+				self.problems.append(f"{selection}: this failure is not understood: {line}")
 		if timeout := re.search(r"Timed out.*?not run", summary):
 			self.problems.append(f"{selection}: {timeout[0]}. Use --timeout to wait longer.")
 		elif ran[1] == "0":
 			self.problems.append(f"{selection}: no test was run.")
 
 	@property
+	def failing_tests(self) -> set[str]:
+		return {test for failure in self.failures for test in failure.tests}
+
+	@property
+	def title(self) -> str:
+		return f"{self.template} at {self.commit}" if self.commit else self.template
+
+	@property
 	def summary(self) -> str:
 		counts = [f"{self.passed} passed", f"{self.failed} failed", *([f"{self.skipped} skipped"] if self.skipped else [])]
-		return f"{self.template}: {', '.join(counts)}, in {self.seconds:.0f} s"
+		return f"{self.title}: {', '.join(counts)}, in {self.seconds:.0f} s"
 
 
 class TestRun:
 	"""Runs the tests of a checkout in a new image."""
 
-	def __init__(self, clone: Clone, checkout: Checkout, template: str, number: int, options: argparse.Namespace) -> None:
+	def __init__(self, clone: Clone, checkout: Checkout, template: str, commit: str, number: int, options: argparse.Namespace) -> None:
 		self.options = options
-		self.result = TestResult(template)
+		self.result = TestResult(template, commit)
 		# The process makes the name unique, so a run never touches an image that it did not make
 		self.image = ProjectImage(clone, checkout, f"test-{os.getpid()}-{number}")
 
@@ -98,7 +149,7 @@ class TestRun:
 		loaded = self.image.load(self.options.group)
 		if loaded["different"]:
 			self.result.problems.append(f"These packages are not the same as the files: {', '.join(loaded['different'])}")
-		self.image.start(with_window=False)
+		self.start_image()
 		packages = self.options.package or ([] if self.options.test else self.test_packages(loaded["absent"]))
 		for package in packages:
 			self.run_package(package)
@@ -142,8 +193,13 @@ class TestRun:
 		except ImageError as error:
 			if plexus.state_of(self.image.name) != "stopped":
 				return str(error)
-			self.image.start(with_window=False)
+			self.start_image()
 			return None
+
+	def start_image(self) -> None:
+		self.image.start(with_window=False)
+		# The tool test_run only names the first tests of each cause, but a comparison needs them all. The image is not saved with this change.
+		self.image.plexus.evaluate(self.image.name, "MCPToolRunTests compile: 'testNamesShown ^ SmallInteger maxVal' classified: 'metadata'. '0'")
 
 	def close_image(self) -> None:
 		plexus = self.image.plexus
@@ -154,17 +210,72 @@ class TestRun:
 			plexus.run_on(self.image.name, "delete")
 
 
-def print_failures(results: list[TestResult]) -> None:
-	"""Print once a failure that happens in several images."""
-	templates: dict[str, list[str]] = {}
-	for result in results:
-		for failure in result.failures:
-			templates.setdefault(failure, []).append(result.template)
+@dataclass
+class Comparison:
+	"""The result of a checkout beside the one of the commit where it started, in the same version of Pharo."""
+	result: TestResult
+	base: TestResult
+
+	@property
+	def new_tests(self) -> set[str]:
+		return self.result.failing_tests - self.base.failing_tests
+
+	@property
+	def new_failures(self) -> list[Failure]:
+		return [failure for cause in self.result.failures if (failure := cause.only(self.new_tests)).tests]
+
+	@property
+	def summary(self) -> str:
+		fixed = sorted(self.base.failing_tests - self.result.failing_tests)
+		both = len(self.result.failing_tests & self.base.failing_tests)
+		return f"{self.result.template}: new failures: {len(self.new_tests)}, failing in both: {both}, no longer failing: {len(fixed)}{f' ({shortened(fixed)})' if fixed else ''}"
+
+
+def print_failures(failures: dict[str, list[Failure]]) -> None:
+	"""Print the failures of each template. One that happens in several is printed once."""
+	templates: dict[Failure, list[str]] = {}
+	for template, found in failures.items():
+		for failure in found:
+			templates.setdefault(failure, []).append(template)
 	for failure, where in templates.items():
-		print(f"{failure}   [{', '.join(where)}]" if len(results) > 1 else failure)
+		print(f"{failure}   [{', '.join(where)}]" if len(failures) > 1 else failure)
+
+
+@contextmanager
+def temporary_checkout(clone: Clone, commit: str) -> Iterator[Checkout]:
+	"""A worktree of the clone at a commit, without a branch, which is removed at the end."""
+	with tempfile.TemporaryDirectory(prefix="pharo-test-") as parent:
+		folder = Path(parent).resolve() / clone.main_folder.name
+		clone.git("worktree", "add", "--quiet", "--detach", str(folder), commit)
+		try:
+			yield Checkout(folder)
+		finally:
+			clone.git("worktree", "remove", "--force", str(folder))
+
+
+def run_all(runs: list[TestRun]) -> list[TestResult]:
+	executor = ThreadPoolExecutor(IMAGES_AT_ONCE)
+	try:
+		return list(executor.map(TestRun.run, runs))
+	except KeyboardInterrupt:
+		print("Interrupted, deleting the images", file=sys.stderr)
+		interrupted.set()
+		executor.shutdown(cancel_futures=True)
+		raise
+
+
+def report(results: list[TestResult], comparisons: list[Comparison]) -> int:
+	"""Print the results and answer the exit status."""
+	failures = {comparison.result.template: comparison.new_failures for comparison in comparisons} or {result.template: result.failures for result in results}
+	print_failures(failures)
 	for result in results:
 		for problem in result.problems:
-			print(f"{result.template}: {problem}")
+			print(f"{result.title}: {problem}")
+	for line in [*results, *comparisons]:
+		print(line.summary)
+	if any(result.problems for result in results):
+		return 2
+	return 1 if any(failures.values()) else 0
 
 
 def main() -> int:
@@ -178,33 +289,33 @@ def main() -> int:
 	parser.add_argument("--test", action="append", default=[], help="test class, or test method such as ChanelTest>>testName")
 	parser.add_argument("--timeout", type=int, default=300, help="longest time for the tests of a package, in seconds. By default, 300")
 	parser.add_argument("--keep", action="store_true", help="keep the images, stopped")
+	parser.add_argument("--compare", action="store_true", help="also test the commit where the branch started, and print only the failures that are new")
+	parser.add_argument("--base", help="branch or commit to compare with. The tests run at the last commit that it shares with the tested one. By default, the main branch of the project")
 	options = parser.parse_args()
 	try:
 		clone = Clone.named(options.project)
 		checkout = clone.checkout(options.revision) if options.revision else clone
 		templates = list(dict.fromkeys(options.template or [ProjectImage(clone, checkout, None).default_template]))
-		runs = [TestRun(clone, checkout, template, number, options) for number, template in enumerate(templates, 1)]
 		print(f"Testing {checkout.description}", flush=True)
+		if not (options.compare or options.base):
+			runs = [TestRun(clone, checkout, template, "", number, options) for number, template in enumerate(templates, 1)]
+			status = report(run_all(runs), [])
+		else:
+			with temporary_checkout(clone, checkout.starting_commit(options.base)) as base:
+				print(f"Comparing with {base.git('log', '-1', '--format=%h %s')}", flush=True)
+				sides = [(template, side, commit) for template in templates for side, commit in ((checkout, ""), (base, base.branch))]
+				runs = [TestRun(clone, side, template, commit, number, options) for number, (template, side, commit) in enumerate(sides, 1)]
+				results = run_all(runs)
+				status = report(results, [Comparison(*pair) for pair in zip(results[::2], results[1::2])])
 	except ImageError as error:
 		print(error, file=sys.stderr)
 		return 2
-	executor = ThreadPoolExecutor(IMAGES_AT_ONCE)
-	try:
-		results = list(executor.map(TestRun.run, runs))
 	except KeyboardInterrupt:
-		print("Interrupted, deleting the images", file=sys.stderr)
-		interrupted.set()
-		executor.shutdown(cancel_futures=True)
 		return 2
-	print_failures(results)
-	for result in results:
-		print(result.summary)
 	if options.keep:
 		for run in runs:
-			print(f"Kept image for {run.result.template}: {run.image.name}, of the project {run.image.project_name}")
-	if any(result.problems for result in results):
-		return 2
-	return 1 if any(result.failed for result in results) else 0
+			print(f"Kept image for {run.result.title}: {run.image.name}, of the project {run.image.project_name}")
+	return status
 
 
 if __name__ == "__main__":

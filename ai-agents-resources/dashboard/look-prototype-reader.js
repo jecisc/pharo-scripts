@@ -21,7 +21,7 @@ class ReaderLook extends Look {
 			this.toolbar = create("div", "toolbar");
 			this.lines = create("div", "lines");
 			this.detail = create("article", "detail");
-			this.main.append(this.searchField(), this.toolbar, this.lines, this.detail);
+			this.main.append(create("div", "finder", this.searchField(), ...(this.list === this.tasks ? [this.sortField()] : [])), this.toolbar, this.lines, this.detail);
 		} else this.main.append(this.monitorFrame());
 		this.root.replaceChildren(header, this.main);
 	}
@@ -81,7 +81,7 @@ class ReaderLook extends Look {
 	}
 
 	pullRequestLine(pullRequest, status, note) {
-		return this.line(pullRequest, status, create("span", "title", pullRequest.title), create("span", "under", reference(pullRequest), " ", note), ageMark(pullRequest));
+		return this.line(pullRequest, status, create("span", "title", pullRequest.title), create("span", "under", create("b", "", note), reference(pullRequest)), ageMark(pullRequest));
 	}
 
 	showPullRequests() {
@@ -97,7 +97,7 @@ class ReaderLook extends Look {
 
 	showTasks() {
 		const filters = [["status", "Any status", taskStatuses], ["tag", "Any tag"], ["priority", "Any priority", levels.priority], ["difficulty", "Any difficulty", levels.difficulty]];
-		this.toolbar.replaceChildren(...this.sourceButtons("chip"), ...filters.map(([key, label, order]) => this.filterField(key, label, order)), this.sortField());
+		this.toolbar.replaceChildren(...this.sourceButtons("chip"), ...filters.map(([key, label, order]) => this.filterField(key, label, order)));
 		this.lines.replaceChildren(...this.taskLines(this.tasks.treeOf(this.tasks.visible), 0));
 	}
 

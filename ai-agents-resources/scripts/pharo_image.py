@@ -84,6 +84,31 @@ class Checkout:
 		changes = len(self.git("status", "--porcelain").splitlines())
 		return f"{self.folder}, {self.branch}, {self.git('log', '-1', '--format=%h %s')}" + (f", uncommitted files: {changes}" if changes else "")
 
+	def has_changes(self) -> bool:
+		return bool(self.git("status", "--porcelain"))
+
+	def starting_commit(self, base: str | None) -> str:
+		"""The commit where the work of this checkout started from a branch: the one given, else the main branch of the project."""
+		references = [base] if base else self.main_branches()
+		commit = self.git("merge-base", "HEAD", *references)
+		if commit == self.git("rev-parse", "HEAD") and not self.has_changes():
+			raise ImageError(f"{self.branch} has nothing to compare: it is already in {', '.join(references)}. Use --base to give an older commit, such as {self.branch}~1.")
+		return commit
+
+	def main_branches(self) -> list[str]:
+		"""The main branch in each remote that has it, up to date if the remote answers. The one of a fork can be late, so all of them count."""
+		try:
+			name = self.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/")
+		except ImageError as error:
+			raise ImageError(f"{self.folder} does not know its main branch. Use --base to give it.") from error
+		found = [remote for remote in self.git("remote").splitlines() if self.git("for-each-ref", f"refs/remotes/{remote}/{name}")]
+		for remote in found:
+			try:
+				self.git("fetch", "--quiet", remote, name)
+			except ImageError:
+				print(f"{remote} does not answer, so its last known {name} is used.", file=sys.stderr)
+		return [f"{remote}/{name}" for remote in found]
+
 	def baseline(self, project_name: str) -> str:
 		"""The baseline that the continuous integration loads, else the only one, else the one with the name of the project."""
 		configurations = [self.folder / name for name in (".smalltalk.ston", ".pharo.ston")]
