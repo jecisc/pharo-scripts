@@ -44,7 +44,16 @@ PharoSettings14 class >> initialize [
 
 	self
 		initFileBrowserSettings;
-		disableRefactoringPreviews
+		disableRefactoringPreviews;
+		stopLoggingServersToTranscript
+]
+
+{ #category : 'class initialization' }
+PharoSettings14 class >> stopLoggingServersToTranscript [
+	"The images of Moose 14 come with this log turned on, by Alexandrie. In Pharo 14 it cannot print a connection that was open during the save of the image, and this error stops an image without a screen when it starts."
+
+	<script>
+	ZnLogEvent stopLoggingToTranscript
 ]
 
 { #category : 'see class side' }
