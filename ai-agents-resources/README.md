@@ -13,6 +13,7 @@ To set up a new machine, run `./setup.sh` from this folder. It checks prerequisi
 | `skills/` | Your personal skills. Each folder holds one `SKILL.md`. Linked into `~/.claude/skills/` and `~/.config/opencode/skills/`. |
 | `skills/make-skill/` | Skill that explains how to create a new personal skill. |
 | `scripts/link-skills.sh` | Creates the skill symlinks. Run it after adding a skill. The Pharo MCP skills are linked for opencode only, because Claude Code gets them from the `pharo-agent` plugin. |
+| `scripts/ci-failures.py` | Prints the failing tests of a pull request, a branch or a run, from GitHub Actions (smalltalkCI) and the Jenkins of Pharo, and which of them also fail on the target branch. Linked as the command `ci-failures`. Use `ci-failures --help` for the arguments. Needs `gh`. |
 | `scripts/weekly-activity.py` | Prints in Markdown the GitHub pull requests, commits pushed without pull request and releases of the previous week, as a base for the weekly report. Use `--date YYYY-MM-DD` for the week of another day. Needs `gh`. |
 | `claude/statusline-command.sh` | Status line script (git branch, context, rate limits, model). Symlinked into `~/.claude/`. |
 | `claude/task-list/` | Source of the task-list plugin: the Tasks side pane and the `set_tasks` tool. The Claude Code marketplace `cyril-mods` points here. |

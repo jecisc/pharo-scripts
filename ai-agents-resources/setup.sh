@@ -49,7 +49,7 @@ check() {  # check COMMAND HINT
 check git     "Install Xcode Command Line Tools: xcode-select --install"
 check python3 "Install Python 3 (for example: brew install python)"
 check jq      "Needed by the status line. Install: brew install jq"
-check gh      "Needed by scripts/weekly-activity.py and the dashboard. Install: brew install gh, then run: gh auth login"
+check gh      "Needed by scripts/ci-failures.py, scripts/weekly-activity.py and the dashboard. Install: brew install gh, then run: gh auth login"
 check claude  "Install Claude Code, then re-run this script."
 check opencode "Install opencode, then re-run this script."
 
@@ -58,6 +58,10 @@ if [ "$MISSING" -eq 1 ]; then
   warn "Fix the missing prerequisites above, then re-run ./setup.sh"
   exit 1
 fi
+
+section "Commands"
+link "$HOME/.local/bin/ci-failures" "$REPO/scripts/ci-failures.py"
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "$HOME/.local/bin is not in the PATH, so ci-failures is not found by its name" ;; esac
 
 section "Claude Code: status line"
 link "$HOME/.claude/statusline-command.sh" "$REPO/claude/statusline-command.sh"
