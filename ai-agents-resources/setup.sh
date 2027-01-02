@@ -49,7 +49,7 @@ check() {  # check COMMAND HINT
 check git     "Install Xcode Command Line Tools: xcode-select --install"
 check python3 "Install Python 3 (for example: brew install python)"
 check jq      "Needed by the status line. Install: brew install jq"
-check gh      "Needed by scripts/ci-failures.py, scripts/weekly-activity.py and the dashboard. Install: brew install gh, then run: gh auth login"
+check gh      "Needed by scripts/after-merge.py, scripts/ci-failures.py, scripts/weekly-activity.py and the dashboard. Install: brew install gh, then run: gh auth login"
 check claude  "Install Claude Code, then re-run this script."
 check opencode "Install opencode, then re-run this script."
 
@@ -60,6 +60,7 @@ if [ "$MISSING" -eq 1 ]; then
 fi
 
 section "Commands"
+link "$HOME/.local/bin/after-merge" "$REPO/scripts/after-merge.py"
 link "$HOME/.local/bin/ci-failures" "$REPO/scripts/ci-failures.py"
 link "$HOME/.local/bin/pharo-image" "$REPO/scripts/pharo_image.py"
 link "$HOME/.local/bin/pharo-test" "$REPO/scripts/pharo-test.py"

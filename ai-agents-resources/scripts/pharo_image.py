@@ -47,6 +47,10 @@ def smalltalk_string(text: str) -> str:
 	return "'" + text.replace("'", "''") + "'"
 
 
+def image_name(text: str) -> str:
+	return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")
+
+
 @dataclass(frozen=True)
 class Checkout:
 	"""A folder with the files of a project at some commit: a clone or one of its worktrees."""
@@ -230,9 +234,13 @@ class Plexus:
 	def run_on(self, image: str, action: str, *arguments: str) -> str:
 		return self.run(action, image, *arguments, "--project", str(self.project))
 
+	def images(self) -> list[dict[str, Any]]:
+		"""The images of the project, with their name, state and lastUsed."""
+		return json.loads(self.run("list", "--project", str(self.project)))
+
 	def state_of(self, name: str) -> str | None:
 		"""Such as running or stopped, or None when there is no image with this name."""
-		return next((image["state"] for image in json.loads(self.run("list", "--project", str(self.project))) if image["name"] == name), None)
+		return next((image["state"] for image in self.images() if image["name"] == name), None)
 
 	def stop_command(self, image: str) -> str:
 		"""What to type in a shell to stop an image."""
@@ -259,7 +267,7 @@ class ProjectImage:
 	def __init__(self, clone: Clone, checkout: Checkout, name: str | None) -> None:
 		self.project_name = clone.main_folder.name
 		self.checkout = checkout
-		self.name = name or re.sub(r"[^A-Za-z0-9]+", "-", f"{self.project_name}-{checkout.branch}").strip("-")
+		self.name = name or image_name(f"{self.project_name}-{checkout.branch}")
 		self.plexus = Plexus(clone.main_folder)
 
 	@property
