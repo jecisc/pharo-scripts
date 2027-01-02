@@ -12,6 +12,6 @@ Answer the number of packages, then the ones that still differ from the files: t
 		names do: [ :name | loader updatePackage: (MCPackage named: name) withSnapshot: (TonelReader on: sources fileName: name) snapshot ].
 		attempts := attempts + 1.
 		[ loader load ] on: Error do: [ :error | attempts = 1 ifFalse: [ error pass ] ].
-		different := names reject: [ :name | (MCPackage named: name) snapshot definitions asSet = (TonelReader on: sources fileName: name) snapshot definitions asSet ].
+		different := names reject: [ :name | ((TonelReader on: sources fileName: name) snapshot patchRelativeToBase: (MCPackage named: name) snapshot) isEmpty ].
 		different isNotEmpty and: [ attempts < 2 ] ] whileTrue.
 	{ names size. different } ]

@@ -23,6 +23,7 @@ The exit status is 0 when the image has the code of the files, 1 when some packa
 import argparse
 import json
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -81,7 +82,7 @@ class Checkout:
 	@property
 	def description(self) -> str:
 		changes = len(self.git("status", "--porcelain").splitlines())
-		return f"{self.folder}, {self.branch}, {self.git('log', '-1', '--format=%h %s')}" + (f", with {changes} uncommitted files" if changes else "")
+		return f"{self.folder}, {self.branch}, {self.git('log', '-1', '--format=%h %s')}" + (f", uncommitted files: {changes}" if changes else "")
 
 	def baseline(self, project_name: str) -> str:
 		"""The baseline that the continuous integration loads, else the only one, else the one with the name of the project."""
@@ -204,8 +205,13 @@ class Plexus:
 	def run_on(self, image: str, action: str, *arguments: str) -> str:
 		return self.run(action, image, *arguments, "--project", str(self.project))
 
-	def has_image(self, name: str) -> bool:
-		return any(image["name"] == name for image in json.loads(self.run("list", "--project", str(self.project))))
+	def state_of(self, name: str) -> str | None:
+		"""Such as running or stopped, or None when there is no image with this name."""
+		return next((image["state"] for image in json.loads(self.run("list", "--project", str(self.project))) if image["name"] == name), None)
+
+	def stop_command(self, image: str) -> str:
+		"""What to type in a shell to stop an image."""
+		return shlex.join([*self.command, "image", "stop", image, "--project", str(self.project)])
 
 	def newest_template(self, for_moose: bool) -> str:
 		names = [template["name"] for template in json.loads(self.run("templates"))]
@@ -232,9 +238,11 @@ class ProjectImage:
 		self.plexus = Plexus(clone.main_folder)
 
 	def create(self, template: str | None, fresh: bool, replace: bool) -> None:
-		if self.plexus.has_image(self.name):
+		if state := self.plexus.state_of(self.name):
 			if not replace:
 				raise ImageError(f"The image {self.name} already exists. Use --replace to delete it first, or --name to make another one.")
+			if state != "stopped":
+				raise ImageError(f"The image {self.name} is {state}, so it is not replaced. Make sure that nobody uses it, then stop it with:\n{self.plexus.stop_command(self.name)}")
 			self.plexus.run_on(self.name, "delete")
 		template = template or self.plexus.newest_template(self.checkout.is_moose_project)
 		print(f"Creating {self.name} from {template}", flush=True)
@@ -292,6 +300,8 @@ def main() -> int:
 	except KeyboardInterrupt:
 		return 2
 	print_result(image, result)
+	if not options.open:
+		print(f"It has no window. To stop it without saving:\n{image.plexus.stop_command(image.name)}")
 	return 1 if result["different"] else 0
 
 

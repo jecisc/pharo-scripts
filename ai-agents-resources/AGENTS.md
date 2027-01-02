@@ -58,6 +58,7 @@
 - While working, run the tests of the classes you change. Run all the tests once before a commit
 - Keep the output of commands short: ask for what you need, not for whole files
 - To know why a CI run fails, use `ci-failures <pull request, branch, run or URL> [-R owner/name] [--stack]` before reading any log. It reads GitHub Actions and the Jenkins of Pharo
+- To get an image with a project loaded, use `pharo-image <project> [branch or pull request] --name <image name>` instead of loading it step by step. It checks that the code of the image is the same as the files, and answers in 10 to 70 seconds
 - The tool calls of one message run one after the other. For work in parallel, use one script in the background
 
 ## Don't

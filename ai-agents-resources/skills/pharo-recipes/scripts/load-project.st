@@ -8,7 +8,8 @@ Answer a dictionary: if the baseline was loaded, the number of packages of the p
 	names := ((sources directories select: [ :folder | (folder / 'package.st') exists ]) collect: [ :folder | folder basename ]) asSortedCollection asArray.
 	present := [ names select: [ :name | PackageOrganizer default hasPackage: name ] ].
 	fileSnapshot := [ :name | (TonelReader on: sources fileName: name) snapshot ].
-	differs := [ :name | (fileSnapshot value: name) definitions asSet ~= (MCPackage named: name) snapshot definitions asSet ].
+	"Not with sets of definitions: two equal class definitions have different hashes when the order of their variables differs."
+	differs := [ :name | ((fileSnapshot value: name) patchRelativeToBase: (MCPackage named: name) snapshot) isEmpty not ].
 	(OpalCompiler new source: (FileLocator home / 'Library/Preferences/pharo/ai-agents-resources/skills/pharo-recipes/scripts/use-clone.st') contents withInternalLineEndings; evaluate) value: clonePath value: sourceFolder.
 	loadsBaseline := groups isNotEmpty or: [ present value allSatisfy: [ :name | name beginsWith: 'BaselineOf' ] ].
 	loadsBaseline ifTrue: [
@@ -30,6 +31,8 @@ Answer a dictionary: if the baseline was loaded, the number of packages of the p
 	"Without this, Iceberg shows as modified the packages that were just loaded."
 	repository := IceRepository registry detect: [ :known | known location = clonePath asFileReference ].
 	repository workingCopy refreshDirtyPackages.
+	"The download of a font by Alexandrie turns this log on. Up to Pharo 14 an image saved with it stops when it starts again."
+	ZnLogEvent stopLoggingToTranscript.
 	Dictionary new
 		at: 'loadedBaseline' put: loadsBaseline;
 		at: 'numberOfPackages' put: present value size;

@@ -18,6 +18,7 @@ recipe := [ :name | OpalCompiler new source: (FileLocator home / 'Library/Prefer
 | Script | Arguments | What it does |
 |---|---|---|
 | `use-clone` | clone, source folder | Forgets the repositories of the same project, which can be the clone of the user, and registers this clone. Do it first in each image that you create or copy |
+| `load-project` | clone, source folder, baseline name, groups | Registers the clone and loads the project with its dependencies, or updates only its packages if the image already has them. Answers the packages that differ from the files: the list must be empty. The command `pharo-image` makes a new image with it |
 | `load-packages` | source folder | Loads all its packages without the network. Answers the packages that differ from the files: the list must be empty |
 | `export-packages` | package names, source folder | Writes packages in Tonel, without Iceberg |
 | `compile-formatted` | file | Compiles many methods at once, with the formatter. The format of the file is at the top of the script |
