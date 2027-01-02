@@ -43,6 +43,8 @@ IDs: `A-001`, `A-002`, ... for agent findings; `U-001`, ... for your backlog. Ne
 
 To get a new ID, run `python3 backlog/next-id.py A` (or `U`). It scans the active lists and every archive file, so IDs stay unique across sessions. Check for duplicates with `python3 backlog/next-id.py --check`.
 
+Before adding an entry, search for an existing one with `command grep -rn <text> backlog/`, or name the files. In the shell of Claude Code, a plain `grep -r` skips the files that git ignores, so it finds nothing in the lists and the archive, without an error.
+
 ## Archive
 
 When an entry's **Status** becomes `done` or `wontfix`, run `python3 backlog/archive-resolved.py`. It moves the entry out of the active list into `archive/YYYY-Wnn.md`, one file per ISO week, named by the **Resolved** date. It adds **Resolved** (today's date) if the entry lacks one. Running it again is safe.
