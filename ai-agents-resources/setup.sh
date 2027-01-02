@@ -102,7 +102,7 @@ mkdir -p "$REPO/backlog/archive"
 [ -e "$REPO/backlog/user-backlog.md" ]  || { printf '# User backlog\n\n---\n' > "$REPO/backlog/user-backlog.md"; ok "created empty user-backlog.md"; }
 info "Your previous lists are not in git. Copy them over from your old machine if you want them."
 
-section "Dashboard: launch agent (serves it at http://127.0.0.1:8765/, rebuilds backlog/view.html on change, reads the open pull requests with gh)"
+section "Dashboard: launch agent (serves it at http://127.0.0.1:8765/, rebuilds the data of the backlogs on change, reads the open pull requests with gh)"
 AGENT_PLIST="$HOME/Library/LaunchAgents/com.cyril.backlog-view.plist"
 if [ -e "$AGENT_PLIST" ]; then
   ok "$AGENT_PLIST already exists (left unchanged)"

@@ -2,7 +2,7 @@
 """Keep the pages of the dashboard up to date: the backlogs and the open pull requests.
 
 Runs in the background (launch agent com.cyril.backlog-view). It does five things:
-- it rebuilds view.html when a backlog file changes;
+- it writes backlog-data.js again when a backlog file changes;
 - it reads the open pull requests from GitHub every PULL_REQUESTS_SECONDS;
 - it serves the dashboard at http://127.0.0.1:8765/, on this machine only;
 - it answers POST requests at the same address, so the pages can change a task or refresh the pull requests;
@@ -444,7 +444,7 @@ def main():
 			with write_lock:
 				load_generator().write_page()
 			previous = current
-			print("rebuilt view.html at " + time.strftime("%H:%M:%S"), flush=True)
+			print("rebuilt backlog-data.js at " + time.strftime("%H:%M:%S"), flush=True)
 		time.sleep(POLL_SECONDS)
 
 
