@@ -1,6 +1,6 @@
 ---
 name: pharo-recipes
-description: Ready scripts and traps for work in a live Pharo image through the MCP. Use before writing Pharo code that points an image at another clone, loads or exports Tonel packages, compiles several methods with the formatter, runs tests in the background or in several images at once, or draws a Spec window without a screen, and when an evaluation fails on a message that does not exist.
+description: Ready scripts and traps for work in a live Pharo image through the MCP. Use before writing Pharo code that points an image at another clone, loads Tonel packages, compiles several methods with the formatter, runs tests in the background or in several images at once, or draws a Spec window without a screen, and when an evaluation fails on a message that does not exist.
 ---
 
 # Pharo recipes
@@ -19,8 +19,7 @@ recipe := [ :name | OpalCompiler new source: (FileLocator home / 'Library/Prefer
 |---|---|---|
 | `use-clone` | clone, source folder | Forgets the repositories of the same project, which can be the clone of the user, and registers this clone. Do it first in each image that you create or copy |
 | `load-project` | clone, source folder, baseline name, groups | Registers the clone and loads the project with its dependencies, or updates only its packages if the image already has them. Answers the packages that differ from the files: the list must be empty. The command `pharo-image` makes a new image with it |
-| `load-packages` | source folder | Loads all its packages without the network. Answers the packages that differ from the files: the list must be empty |
-| `export-packages` | package names, source folder | Writes packages in Tonel, without Iceberg |
+| `load-packages` | source folder | Loads, without the network, its packages that the image has and that differ from the files. Answers the number loaded, the packages that still differ (the list must be empty) and the ones the image does not have, which are not loaded |
 | `compile-formatted` | file | Compiles many methods at once, with the formatter. The format of the file is at the top of the script |
 | `run-tests` | test packages, result file | Runs tests in the background and answers at once |
 | `draw-presenter` | presenter class, extent, PNG file | Opens a Spec window with Toplo without a screen, and draws it. Then look at the picture |
