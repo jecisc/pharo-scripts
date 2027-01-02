@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write dashboard/pull-requests-data.js, the open pull requests of the user and what each one needs.
+"""Write dashboard/pull-requests-data.js: the open pull requests of the user with what each one needs, and the approved ones of Pharo and its external projects.
 
 The data comes from GitHub through the `gh` command, which must be logged in.
 backlog/watch-view.py runs this regularly. Run it by hand to refresh the data at once.
@@ -10,11 +10,26 @@ import json
 import os
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 DASHBOARD_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 DATA_PATH = os.path.join(DASHBOARD_DIRECTORY, "pull-requests-data.js")
 DATA_PREFIX = "window.pullRequestData = "
+# The projects of the page of approved pull requests. Add a line to follow another one.
+# The external projects are those that the class side of BaselineOfPharo declares with the pragma <externalProject>.
+APPROVED_PROJECTS = [
+	"pharo-project/pharo",
+	"pharo-graphics/Roassal",
+	"pharo-graphics/Toplo",
+	"pharo-spec/NewTools",
+	"pharo-spec/NewTools-DocumentBrowser",
+	"pharo-spec/ScriptableDebugger",
+	"pharo-spec/Spec",
+	"pharo-vcs/iceberg",
+	"pillar-markup/Microdown",
+]
+PARALLEL_READS = 4
 # A launch agent does not get the PATH of the shell, so the usual places of gh are added.
 COMMAND_PATH = os.pathsep.join([os.environ.get("PATH", ""), "/opt/homebrew/bin", "/usr/local/bin"])
 COMMAND_TIMEOUT_SECONDS = 90
@@ -42,6 +57,25 @@ query($cursor: String) {
 					... on CheckRun { name status conclusion detailsUrl }
 					... on StatusContext { context state targetUrl }
 				} } } } } }
+			}
+		}
+	}
+}
+"""
+
+# The search of GitHub is not used: its status and review filters miss pull requests in several of these projects.
+# mergeStateStatus is not asked either, GitHub fails to compute it for so many pull requests.
+PROJECT_QUERY = """
+query($owner: String!, $name: String!, $cursor: String) {
+	repository(owner: $owner, name: $name) {
+		pullRequests(states: OPEN, first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
+			pageInfo { hasNextPage endCursor }
+			nodes {
+				number title url isDraft updatedAt createdAt mergeable reviewDecision
+				author { login }
+				repository { nameWithOwner }
+				latestOpinionatedReviews(first: 20) { nodes { state url author { login } } }
+				commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 			}
 		}
 	}
@@ -265,29 +299,96 @@ class PullRequest:
 		}
 
 
-class PullRequestFetcher:
-	"""Reads the open pull requests of the logged in user and writes the data file of the page."""
+class ProjectPullRequest:
+	"""One open pull request of a followed project, whoever wrote it."""
 
-	def read_page(self, cursor: str | None) -> dict[str, Any]:
+	def __init__(self, node: dict[str, Any]) -> None:
+		self.node = node
+
+	def login_of(self, contribution: dict[str, Any]) -> str:
+		"""GitHub answers no author when the account was deleted."""
+		return (contribution["author"] or {}).get("login", "ghost")
+
+	def reviews_in(self, state: str) -> list[dict[str, Any]]:
+		"""GitHub answers here the last approval or change request of each person, the user included."""
+		return [review for review in self.node["latestOpinionatedReviews"]["nodes"] if review["state"] == state]
+
+	@property
+	def is_approved(self) -> bool:
+		return bool(self.reviews_in("APPROVED")) and not self.reviews_in("CHANGES_REQUESTED") and self.node["reviewDecision"] in (None, "APPROVED")
+
+	@property
+	def has_green_ci(self) -> bool:
+		"""A pull request on which no check ran has no rollup, and is not green."""
+		rollup = self.node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
+		return rollup is not None and rollup["state"] == "SUCCESS"
+
+	def as_dictionary(self) -> dict[str, Any]:
+		return {
+			"number": self.node["number"],
+			"title": self.node["title"],
+			"url": self.node["url"],
+			"repository": self.node["repository"]["nameWithOwner"],
+			"author": self.login_of(self.node),
+			"createdAt": self.node["createdAt"],
+			"updatedAt": self.node["updatedAt"],
+			"isDraft": self.node["isDraft"],
+			"mergeable": self.node["mergeable"],
+			"approvals": [{"author": self.login_of(review), "url": review["url"]} for review in self.reviews_in("APPROVED")],
+		}
+
+
+class PullRequestFetcher:
+	"""Reads the open pull requests of the logged in user and the approved ones of the followed projects, and writes the data file of the pages."""
+
+	def read_query(self, query: str, **variables: str | None) -> dict[str, Any]:
 		command = shutil.which("gh", path=COMMAND_PATH)
 		if command is None:
 			raise RuntimeError("the gh command is not installed")
-		arguments = [command, "api", "graphql", "-f", "query=" + QUERY] + (["-f", "cursor=" + cursor] if cursor else [])
+		arguments = [command, "api", "graphql", "-f", "query=" + query]
+		for name, value in variables.items():
+			if value is not None:
+				arguments += ["-f", name + "=" + value]
 		result = subprocess.run(arguments, capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS)
 		if result.returncode != 0:
 			raise RuntimeError(result.stderr.strip() or "gh failed")
-		return json.loads(result.stdout)["data"]["viewer"]
+		return json.loads(result.stdout)["data"]
 
 	def read_pull_requests(self) -> list[dict[str, Any]]:
 		pull_requests = []
 		cursor = None
 		while True:
-			viewer = self.read_page(cursor)
+			viewer = self.read_query(QUERY, cursor=cursor)["viewer"]
 			page = viewer["pullRequests"]
 			pull_requests += [PullRequest(node, viewer["login"]).as_dictionary() for node in page["nodes"]]
 			if not page["pageInfo"]["hasNextPage"]:
 				return pull_requests
 			cursor = page["pageInfo"]["endCursor"]
+
+	def read_approved_of(self, project: str) -> list[dict[str, Any]]:
+		"""The pull requests of the project that are approved and have a green CI."""
+		owner, name = project.split("/")
+		approved = []
+		cursor = None
+		while True:
+			page = self.read_query(PROJECT_QUERY, owner=owner, name=name, cursor=cursor)["repository"]["pullRequests"]
+			pull_requests = [ProjectPullRequest(node) for node in page["nodes"]]
+			approved += [pull_request.as_dictionary() for pull_request in pull_requests if pull_request.is_approved and pull_request.has_green_ci]
+			if not page["pageInfo"]["hasNextPage"]:
+				return approved
+			cursor = page["pageInfo"]["endCursor"]
+
+	def read_data(self) -> dict[str, Any]:
+		with ThreadPoolExecutor(PARALLEL_READS) as executor:
+			pull_requests = executor.submit(self.read_pull_requests)
+			approved = [pull_request for members in executor.map(self.read_approved_of, APPROVED_PROJECTS) for pull_request in members]
+			return {
+				"fetchedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+				"pullRequests": pull_requests.result(),
+				"approvedProjects": APPROVED_PROJECTS,
+				"approvedPullRequests": sorted(approved, key=lambda pull_request: pull_request["updatedAt"], reverse=True),
+				"error": None,
+			}
 
 	def read_previous_data(self) -> dict[str, Any]:
 		try:
@@ -305,7 +406,7 @@ class PullRequestFetcher:
 	def refresh(self) -> str | None:
 		"""Update the data file. When GitHub cannot be read, keep the previous pull requests, and store and return the error."""
 		try:
-			data = {"fetchedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "pullRequests": self.read_pull_requests(), "error": None}
+			data = self.read_data()
 		except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
 			data = {**self.read_previous_data(), "error": str(error) or type(error).__name__}
 		self.write_data(data)

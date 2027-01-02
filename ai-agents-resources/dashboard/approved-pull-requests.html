@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approved pull requests</title>
+<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="pull-requests.css">
+<style>
+.title { width: 45%; } .author { width: 15%; } .approvals { width: 15%; } .merge { width: 15%; } .updated { width: 10%; }
+#content { margin: 16px 0; }
+#followed { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Approved pull requests</h1>
+<div class="toolbar">
+	<button type="button" id="refresh">Refresh now</button>
+	<span id="freshness" role="status"></span>
+</div>
+<p id="error" role="alert" hidden></p>
+<div id="content"></div>
+<p id="followed"></p>
+<script src="pull-requests-data.js"></script>
+<script src="live-data.js"></script>
+<script src="pull-request-page.js"></script>
+<script>
+// What GitHub knows about the merge, with the status that gives its color to the line.
+const merges = {
+	MERGEABLE: { label: "No conflict", status: "ready" },
+	CONFLICTING: { label: "Conflicts", status: "conflict" },
+	UNKNOWN: { label: "GitHub is still looking for conflicts", status: "other" }
+};
+
+function mergeOf(pullRequest) {
+	return pullRequest.isDraft ? { label: "Draft", status: "other" } : merges[pullRequest.mergeable];
+}
+
+function rowFor(pullRequest) {
+	const merge = mergeOf(pullRequest);
+	const approvals = pullRequest.approvals.map(approval => textOrLink(approval.author, approval.url));
+	return create("tr", "status-" + merge.status, titleCell(pullRequest), create("td", "author", pullRequest.author), create("td", "approvals", listOf(approvals)), create("td", "merge", merge.label), updatedCell(pullRequest));
+}
+
+function render(data) {
+	const pullRequests = data.approvedPullRequests || [];
+	const headers = [["title", "Pull request"], ["author", "Author"], ["approvals", "Approved by"], ["merge", "Merge"], ["updated", "Updated"]];
+	const content = pullRequests.length > 0 ? tableOf(headers, pullRequests.map(rowFor)) : create("p", "empty", "No open pull request is approved with a green CI.");
+	document.getElementById("content").replaceChildren(content);
+	document.getElementById("followed").textContent = "Projects: " + (data.approvedProjects || []).join(", ");
+}
+
+new PullRequestPage(render).open();
+</script>
+</body>
+</html>

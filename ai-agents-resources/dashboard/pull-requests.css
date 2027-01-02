@@ -1,0 +1,35 @@
+/* Shared by the pages that list pull requests. */
+body { padding: 16px; }
+h1 { font-size: 28px; color: var(--accent); margin: 0 0 10px; }
+h2 { font-size: 18px; margin: 24px 0 8px; }
+h2 span { color: var(--muted); font-weight: 400; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+input, .toolbar button { padding: 7px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+input { width: 280px; max-width: 100%; }
+.toolbar button { cursor: pointer; }
+.toolbar button:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+.toolbar button:disabled { opacity: 0.5; cursor: default; }
+#freshness { color: var(--muted); font-size: 13px; }
+#error { margin: 12px 0 0; padding: 9px 12px; border-radius: 6px; background: var(--surface); color: var(--bad); }
+.table-wrap { overflow-x: auto; border-radius: 8px; background: var(--surface); }
+table { width: 100%; min-width: 860px; border-collapse: collapse; table-layout: fixed; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+th { color: var(--muted); font-size: 13px; font-weight: 600; }
+tr:last-child td { border-bottom: none; }
+/* The color of a line is the status of its pull request. */
+.status-ready { --status: #2fbf5f; --strength: 42%; }
+.status-unreviewed { --status: #a9e8b9; --strength: 17%; }
+.status-answer { --status: #f0c030; --strength: 17%; }
+.status-running { --status: #5aa2f5; --strength: 20%; }
+.status-failed { --status: #f0484e; --strength: 24%; }
+.status-conflict { --status: #c07cf0; --strength: 20%; }
+.status-other { --status: #8d959d; --strength: 0%; }
+tbody tr { background: color-mix(in srgb, var(--status) var(--strength), var(--surface)); }
+tbody td:first-child { box-shadow: inset 4px 0 0 var(--status); }
+#legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+#legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid var(--status); border-radius: 3px; vertical-align: -1px; background: color-mix(in srgb, var(--status) var(--strength), var(--surface)); }
+td.title a { font-weight: 600; text-decoration: none; }
+td.title a:hover { text-decoration: underline; }
+.repository, .secondary, td.updated { color: var(--muted); font-size: 13px; }
+ul { margin: 0; padding: 0; list-style: none; }
+.empty { color: var(--muted); }

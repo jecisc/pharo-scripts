@@ -5,51 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pull requests</title>
 <link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="pull-requests.css">
 <style>
-body { padding: 16px; }
-h1 { font-size: 28px; color: var(--accent); margin: 0 0 10px; }
-h2 { font-size: 18px; margin: 24px 0 8px; }
-h2 span { color: var(--muted); font-weight: 400; }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-input, .toolbar button { padding: 7px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
-input { width: 280px; max-width: 100%; }
-.toolbar button { cursor: pointer; }
-.toolbar button:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
-.toolbar button:disabled { opacity: 0.5; cursor: default; }
-#freshness { color: var(--muted); font-size: 13px; }
-#error { margin: 12px 0 0; padding: 9px 12px; border-radius: 6px; background: var(--surface); color: var(--bad); }
-.table-wrap { overflow-x: auto; border-radius: 8px; background: var(--surface); }
-table { width: 100%; min-width: 860px; border-collapse: collapse; table-layout: fixed; }
-th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: break-word; }
-th { color: var(--muted); font-size: 13px; font-weight: 600; }
-tr:last-child td { border-bottom: none; }
-/* The color of a line is the status of its pull request. */
-.status-ready { --status: #2fbf5f; --strength: 42%; }
-.status-unreviewed { --status: #a9e8b9; --strength: 17%; }
-.status-answer { --status: #f0c030; --strength: 17%; }
-.status-running { --status: #5aa2f5; --strength: 20%; }
-.status-failed { --status: #f0484e; --strength: 24%; }
-.status-conflict { --status: #c07cf0; --strength: 20%; }
-.status-other { --status: #8d959d; --strength: 0%; }
-tbody tr { background: color-mix(in srgb, var(--status) var(--strength), var(--surface)); }
-tbody td:first-child { box-shadow: inset 4px 0 0 var(--status); }
 #projects { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
 #projects button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 #projects button:hover { border-color: var(--accent); }
 #projects button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
 #projects span { margin-left: 6px; opacity: 0.75; }
-#legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
-#legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid var(--status); border-radius: 3px; vertical-align: -1px; background: color-mix(in srgb, var(--status) var(--strength), var(--surface)); }
 .title { width: 34%; } .next { width: 29%; } .checks { width: 14%; } .reviews { width: 14%; } .updated { width: 9%; }
-td.title a { font-weight: 600; text-decoration: none; }
-td.title a:hover { text-decoration: underline; }
-.repository, .secondary, td.updated { color: var(--muted); font-size: 13px; }
-ul { margin: 0; padding: 0; list-style: none; }
 .passed, .APPROVED { color: var(--good); }
 .running { color: var(--running); }
 .failed, .CHANGES_REQUESTED { color: var(--bad); }
 .none, .COMMENTED, .DISMISSED { color: var(--neutral); }
-.empty { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -65,10 +32,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 <div id="groups"></div>
 <script src="pull-requests-data.js"></script>
 <script src="live-data.js"></script>
+<script src="pull-request-page.js"></script>
 <script>
-const dataAddress = "pull-requests-data.js";
-const refreshAddress = "http://127.0.0.1:8765/pull-requests/refresh";
-const staleMinutes = 15;
 const groups = [
 	{ name: "todo", label: "Your turn" },
 	{ name: "waiting", label: "Waiting for others" },
@@ -86,46 +51,9 @@ const statuses = [
 const checkLabels = { failed: "failed", running: "running", passed: "passed" };
 const reviewLabels = { APPROVED: "approved", CHANGES_REQUESTED: "requested changes", COMMENTED: "commented", DISMISSED: "was dismissed" };
 const searchField = document.getElementById("search");
-const refreshButton = document.getElementById("refresh");
-const errorElement = document.getElementById("error");
 const projectsElement = document.getElementById("projects");
-let refreshError = null;
 // The repository of the selected chip, or null for all of them.
 let selectedProject = null;
-
-function create(tag, className, ...children) {
-	const element = document.createElement(tag);
-	if (className) element.className = className;
-	element.append(...children);
-	return element;
-}
-
-// The addresses of the checks come from the CI services, so only web addresses become links.
-function textOrLink(text, address, className) {
-	if (!/^https?:/.test(address || "")) return create("span", className, text);
-	const link = create("a", className, text);
-	link.href = address;
-	link.target = "_blank";
-	link.rel = "noopener";
-	return link;
-}
-
-function listOf(elements) {
-	return create("ul", "", ...elements.map(element => create("li", "", element)));
-}
-
-function age(date) {
-	const minutes = Math.max(0, Math.floor((Date.now() - new Date(date)) / 60000));
-	if (minutes < 1) return "just now";
-	if (minutes < 60) return minutes + " min ago";
-	if (minutes < 1440) return Math.floor(minutes / 60) + " h ago";
-	const days = Math.floor(minutes / 1440);
-	return days === 1 ? "yesterday" : days + " days ago";
-}
-
-function titleCell(pullRequest) {
-	return create("td", "title", textOrLink(pullRequest.title, pullRequest.url), create("div", "repository", pullRequest.repository + "#" + pullRequest.number));
-}
 
 function nextCell(pullRequest) {
 	const steps = pullRequest.todo.map(step => textOrLink(step.text, step.url || pullRequest.url));
@@ -149,17 +77,10 @@ function reviewsCell(pullRequest) {
 	return create("td", "reviews", lines.length > 0 ? listOf(lines) : create("span", "none", "No review"));
 }
 
-function updatedCell(pullRequest) {
-	const cell = create("td", "updated", age(pullRequest.updatedAt));
-	cell.title = new Date(pullRequest.updatedAt).toLocaleString() + "\nOpened " + age(pullRequest.createdAt);
-	return cell;
-}
-
 function tableFor(pullRequests) {
 	const headers = [["title", "Pull request"], ["next", "Next step"], ["checks", "Checks"], ["reviews", "Reviews"], ["updated", "Updated"]];
-	const head = create("thead", "", create("tr", "", ...headers.map(([className, label]) => create("th", className, label))));
 	const rows = pullRequests.map(pullRequest => create("tr", "status-" + pullRequest.status, titleCell(pullRequest), nextCell(pullRequest), checksCell(pullRequest), reviewsCell(pullRequest), updatedCell(pullRequest)));
-	return create("div", "table-wrap", create("table", "", head, create("tbody", "", ...rows)));
+	return tableOf(headers, rows);
 }
 
 function renderLegend() {
@@ -212,51 +133,12 @@ function renderGroups(pullRequests) {
 	document.getElementById("groups").replaceChildren(...(sections.length > 0 ? sections : [create("p", "empty", message)]));
 }
 
-function renderStatus(data) {
-	const isStale = data.fetchedAt && Date.now() - new Date(data.fetchedAt) > staleMinutes * 60000;
-	document.getElementById("freshness").textContent = data.fetchedAt ? "Read from GitHub " + age(data.fetchedAt) : "Not read from GitHub yet";
-	let message = refreshError;
-	if (!message && data.error) message = "GitHub could not be read: " + data.error;
-	if (!message && isStale) message = "These data are old. Is the launch agent com.cyril.backlog-view running?";
-	errorElement.textContent = message || "";
-	errorElement.hidden = !message;
-}
-
-let renderedData = null;
-
-// The tables are only built again when the data changed, to keep the focus and the selected text.
-function update() {
-	const data = window.pullRequestData || { fetchedAt: null, pullRequests: [], error: null };
-	renderStatus(data);
-	if (renderedData === data.fetchedAt) return;
-	renderedData = data.fetchedAt;
+searchField.addEventListener("input", () => renderGroups(window.pullRequestData?.pullRequests || []));
+renderLegend();
+new PullRequestPage(data => {
 	renderProjects(data.pullRequests);
 	renderGroups(data.pullRequests);
-}
-
-async function refresh() {
-	refreshButton.disabled = true;
-	refreshButton.textContent = "Refreshing...";
-	refreshError = null;
-	try {
-		// An error of GitHub is stored in the data, so only an unreachable or outdated watcher is reported here.
-		const response = await fetch(refreshAddress, { method: "POST" });
-		if (!response.ok && response.status !== 502) throw new Error("the watcher answered " + response.status);
-		await reloadData(dataAddress);
-	} catch (error) {
-		refreshError = "Not refreshed: " + error.message + ". Is the launch agent com.cyril.backlog-view running, and up to date?";
-	}
-	refreshButton.disabled = false;
-	refreshButton.textContent = "Refresh now";
-	update();
-}
-
-searchField.addEventListener("input", () => renderGroups(window.pullRequestData?.pullRequests || []));
-refreshButton.addEventListener("click", refresh);
-renderLegend();
-renderGroups([]);
-update();
-keepDataFresh(dataAddress, update);
+}).open();
 </script>
 </body>
 </html>

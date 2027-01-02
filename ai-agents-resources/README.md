@@ -20,7 +20,7 @@ To set up a new machine, run `./setup.sh` from this folder. It checks prerequisi
 | `claude/templates/` | Templates for `~/.claude/settings.json` and `~/.claude/CLAUDE.md`. Placeholders `{{HOME}}` and `{{REPO}}` are filled in by `setup.sh`. |
 | `opencode/opencode.template.jsonc` | Template for the opencode config, with the API key replaced by `REPLACE_WITH_YOUR_KEY`. |
 | `backlog/` | Two cross-session lists plus their tools. See below. |
-| `dashboard/` | A page with one tab for the open pull requests, one for the backlogs and one for the agent monitor. See below. |
+| `dashboard/` | A page with one tab for your open pull requests, one for the approved pull requests of Pharo, one for the backlogs and one for the agent monitor. See below. |
 
 ## Backlog
 
@@ -40,9 +40,11 @@ Open `http://127.0.0.1:8765/` in a browser. The address keeps the selected tab (
 
 - `index.html`: the tabs. To add one, write its page and add it to the `pages` list of this file.
 - `pull-requests.html`: your open pull requests, grouped by who has to act, with the next step, the checks and the reviews. The color of a line is the status of its pull request. Click the chip of a project to see only its pull requests.
-- `fetch-pull-requests.py`: reads the pull requests with `gh`, decides the next step of each one (class `PullRequest`) and writes `pull-requests-data.js`, which git does not track. Run it by hand to refresh the data.
+- `approved-pull-requests.html`: the open pull requests of Pharo and its external projects, by anyone, that have a green CI and an approval. To follow another project, add it to `APPROVED_PROJECTS` in `fetch-pull-requests.py`.
+- `fetch-pull-requests.py`: reads the pull requests with `gh`, decides the next step of each of yours (class `PullRequest`), keeps the approved ones of the followed projects (class `ProjectPullRequest`) and writes `pull-requests-data.js`, which git does not track. Run it by hand to refresh the data.
 - `agent-monitor-relay.py`: passes `pharo-agent-monitor` (port 4350, to start yourself) on at port 8766. The monitor forbids every page to embed it, and the relay allows only the dashboard.
 - `live-data.js` and `dashboard.css`: shared by the pages.
+- `pull-request-page.js` and `pull-requests.css`: shared by the two pages of pull requests.
 
 The Backlog tab shows `backlog/view.html`, which also works alone. The launch agent of the backlogs (`com.cyril.backlog-view`) serves the dashboard, runs the relay, reads the pull requests every 5 minutes and answers the "Refresh now" button. It loads `fetch-pull-requests.py` again at each refresh, so only a change of `watch-view.py` or `agent-monitor-relay.py` needs a restart: `launchctl kickstart -k gui/(id -u)/com.cyril.backlog-view` in fish.
 
