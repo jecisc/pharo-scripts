@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print the failing tests of a continuous integration run, without opening its logs.
 
-It reads the GitHub Actions runs that use smalltalkCI, and the Jenkins of Pharo. A job that failed without a failing test (load error, crash, timeout, cancelled machine) is listed with its reason.
+It reads the GitHub Actions runs that use smalltalkCI, and the Jenkins of Pharo. A job that failed without a failing test (load error, crash, timeout, cancelled machine) is listed with its reason and the useful lines of its log.
 For a pull request, it also tells which tests already fail on the target branch.
 It needs the GitHub command line (gh) to be logged in.
 
@@ -37,6 +37,7 @@ JENKINS_HOST = "https://ci.inria.fr/"
 SMALLEST_RUN_IDENTIFIER = 100_000_000
 SUCCESSFUL_CONCLUSIONS = {"success", "skipped", "neutral"}
 SIMULTANEOUS_REQUESTS = 8
+LAST_LINES = 6
 MESSAGE_WIDTH = 300
 
 
@@ -47,6 +48,16 @@ class ContinuousIntegrationError(Exception):
 def without_control_characters(text: str) -> str:
 	"""The logs contain colors and can contain anything else, that should not reach the terminal."""
 	return re.sub(r"[^\n\t\x20-\x7e\xa0-\U0010ffff]", "", re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text))
+
+
+STACK_LINE = re.compile(r"(?:\[.*\] in )?\w+(?: class)?(?:\(\w+(?: class)?\))?>>")
+IGNORED_BEGINNINGS = ("\t", "##[", "DeprecationPerformedNotification")
+
+
+def last_lines(text: str, count: int) -> list[str]:
+	"""The last lines of a log. The stacks and the deprecations are ignored because they hide the message of the error, which is above them."""
+	lines = without_control_characters(text).split("\n")
+	return [line.rstrip() for line in lines if line.strip() and not line.startswith(IGNORED_BEGINNINGS) and not STACK_LINE.match(line)][-count:]
 
 
 def in_parallel(function: Callable, items: Iterable) -> list:
@@ -104,8 +115,6 @@ class SmalltalkCILog:
 	SECTION = re.compile(r"# (\d+) tests? did not pass: #(.*?)(?:# Summary #|\Z)", re.DOTALL)
 	COLOR = r"(?:\x1b\[[0-9;]*m)"
 	CLASS_OR_TEST = re.compile(rf"^{COLOR}* ?(?P<class_name>\w+(?: class)?)\n(?={COLOR}* ✗ )|^{COLOR}* ✗ #?(?P<selector>\S+).*\n(?:\x1b\[1m(?P<message>[^\x1b]*)\x1b\[0m\n)?(?P<stack>[^\x1b]*)", re.MULTILINE)
-	STACK_LINE = re.compile(r"(?:\[.*\] in )?\w+(?: class)?(?:\(\w+(?: class)?\))?>>")
-	LAST_LINES = 6
 
 	def __init__(self, text: str) -> None:
 		self.text = re.sub(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?", "", text.replace("\r\n", "\n"), flags=re.MULTILINE)
@@ -133,16 +142,10 @@ class SmalltalkCILog:
 	def reason(self) -> str:
 		"""What to know in addition to the failing tests."""
 		if not self.failing_tests:
-			return self._last_lines()
+			return "\n".join(last_lines(self.text.partition("##[error]")[0], LAST_LINES))
 		if len(self.failing_tests) != self.announced_failures:
 			return f"The log announces {self.announced_failures} failing tests but {len(self.failing_tests)} were read."
 		return ""
-
-	def _last_lines(self) -> str:
-		"""The last lines before the failure. The stacks and the deprecations are ignored because they hide the message of the error, which is above them."""
-		before_error = without_control_characters(self.text.partition("##[error]")[0])
-		lines = [line.rstrip() for line in before_error.split("\n") if line.strip() and not line.startswith(("\t", "##[", "DeprecationPerformedNotification")) and not self.STACK_LINE.match(line)]
-		return "\n".join(lines[-self.LAST_LINES :])
 
 
 class GitHub:
@@ -223,6 +226,37 @@ class GitHub:
 		return result.stdout
 
 
+class JenkinsStepLog:
+	"""The log of a step of Jenkins that failed or that was interrupted."""
+
+	FAILED_COMMAND_LINE_TEST = re.compile(r"^not ok .*(?:\n#.*)*", re.MULTILINE)
+	"""The tests of the command line of Pharo print a line for each test, and explain a failure in the comments that follow it."""
+	END_OF_USEFUL_PART = re.compile(r"^(?:C stack backtrace|Sending interrupt signal to process)", re.MULTILINE)
+	"""The report of a crash of the virtual machine has hundreds of lines, and the message of the error is above it."""
+	MAXIMUM_LINES = 30
+
+	def __init__(self, url: str, text: str) -> None:
+		self.url = url
+		self.text = text.replace("\r\n", "\n")
+
+	def explanation(self) -> str:
+		"""The command line tests that failed, or else the last lines before the failure."""
+		failed_tests = without_control_characters("\n".join(self.FAILED_COMMAND_LINE_TEST.findall(self.text)))
+		lines = [line for line in failed_tests.split("\n") if line.strip("# -")]
+		if len(lines) > self.MAXIMUM_LINES:
+			lines = lines[: self.MAXIMUM_LINES] + ["[...]"]
+		return "\n".join(self._shorten(line) for line in lines or self._last_useful_lines(LAST_LINES))
+
+	def last_line(self) -> str:
+		return "".join(self._shorten(line) for line in self._last_useful_lines(1))
+
+	def _last_useful_lines(self, count: int) -> list[str]:
+		return last_lines(self.END_OF_USEFUL_PART.split(self.text, maxsplit=1)[0], count)
+
+	def _shorten(self, line: str) -> str:
+		return line if len(line) <= MESSAGE_WIDTH else line[:MESSAGE_WIDTH] + " [...]"
+
+
 class Jenkins:
 	"""Read the Jenkins of Pharo, which is public."""
 
@@ -261,17 +295,44 @@ class Jenkins:
 		return [FailedJob(name, f"{url}testReport/", tests) for name, tests in tests_by_job.items()]
 
 	def _failed_stages(self, description: dict | None, url: str) -> list[FailedJob]:
-		"""The stages that stopped for the same reason are together, because a timeout stops many of them at once. A stage whose tests fail is unstable and not failed."""
-		names_by_reason = defaultdict(list)
-		for stage in (description or {"stages": []})["stages"]:
-			if stage["status"] in self.FAILED_STAGE_STATUSES:
-				names_by_reason[stage.get("error", {}).get("message", stage["status"])].append(stage["name"])
-		return [FailedJob(", ".join(names), f"{url}console", reason=without_control_characters(reason)) for reason, names in names_by_reason.items()]
+		"""A stage whose tests fail is unstable and not failed.
+
+		The interrupted stages are together, because a timeout stops many of them at once. The last line of the log tells what each one was doing.
+		"""
+		stages = [stage for stage in (description or {"stages": []})["stages"] if stage["status"] in self.FAILED_STAGE_STATUSES]
+		jobs, names_by_reason, last_lines_by_reason = [], defaultdict(list), defaultdict(list)
+		for stage, log in zip(stages, in_parallel(lambda stage: self._log_of_failed_step(stage, url), stages)):
+			reason = without_control_characters(stage.get("error", {}).get("message", stage["status"]))
+			if log and stage["status"] == "FAILED":
+				jobs.append(FailedJob(stage["name"], log.url, reason=f"{reason}\n{log.explanation()}".strip()))
+				continue
+			names_by_reason[reason].append(stage["name"])
+			if log and log.last_line():
+				last_lines_by_reason[reason].append(f"{stage['name']} stopped after: {log.last_line()}")
+		return jobs + [FailedJob(", ".join(names), f"{url}console", reason="\n".join([reason, *last_lines_by_reason[reason]])) for reason, names in names_by_reason.items()]
+
+	def _log_of_failed_step(self, stage: dict, url: str) -> JenkinsStepLog | None:
+		"""None when no step of the stage failed, such as when a timeout stops a stage between two steps, or when the log cannot be read: the reason of the failure is still worth printing."""
+		try:
+			# The links that Jenkins gives are not used because they can lead to the last build instead of this one
+			steps = (self._read(f"{url}execution/node/{stage['id']}/wfapi/describe") or {}).get("stageFlowNodes", [])
+			step = next((step for step in steps if step["status"] in self.FAILED_STAGE_STATUSES and "log" in step["_links"]), None)
+			if step is None:
+				return None
+			log_url = f"{url}execution/node/{step['id']}/log/"
+			content = self._read_content(f"{log_url}logText/progressiveText?start=0")
+		except ContinuousIntegrationError:
+			return None
+		return JenkinsStepLog(log_url, content.decode("utf-8", errors="replace")) if content else None
 
 	def _read(self, url: str) -> dict | None:
+		content = self._read_content(url)
+		return None if content is None else json.loads(content)
+
+	def _read_content(self, url: str) -> bytes | None:
 		try:
 			with urllib.request.urlopen(url, timeout=60) as response:
-				return json.load(response)
+				return response.read()
 		except urllib.error.HTTPError as error:
 			if error.code == 404:
 				return None

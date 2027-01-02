@@ -57,7 +57,7 @@
 - Before launching an agent or a workflow, or sending an agent back to work, invoke the `work-with-agents` skill
 - While working, run the tests of the classes you change. Run all the tests once before a commit
 - Keep the output of commands short: ask for what you need, not for whole files
-- To know why a CI run fails, use `ci-failures <pull request, branch, run or URL> [-R owner/name] [--stack]` before reading any log. It reads GitHub Actions and the Jenkins of Pharo
+- To know why a CI run fails, use `ci-failures <pull request, branch, run or URL> [-R owner/name] [--stack]` before reading any log. It reads GitHub Actions and the Jenkins of Pharo, and prints the useful lines of the log of a job that failed without a failing test, so do not download `consoleText` first
 - To get an image with a project loaded, use `pharo-image <project> [branch or pull request] --name <image name>` instead of loading it step by step. It checks that the code of the image is the same as the files, and answers in 10 to 70 seconds
 - To run the tests of a project on its files, or on other versions of Pharo, use `pharo-test <project> [branch or pull request] --template 14 --template 15 --package <test package>`. It makes the images, runs the tests in them at the same time, prints only the failures and deletes the images. Add `--compare` to know which failures come from the branch: it also tests the commit where the branch started. For changes that are only in a running image, use `test_run` in that image
 - To see which local branches are merged, with their worktrees and images, use `after-merge <project>`. Without a terminal it only lists them. Never use `--yes` unless I ask you to delete them
