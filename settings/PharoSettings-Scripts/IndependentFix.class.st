@@ -394,12 +394,16 @@ IndependentFix >> hide [
 	"Keep my uncommitted changes, then load the code and the files the repository had without me."
 
 	self class whileLoading: [
-			self isShown ifTrue: [ self keepChanges ].
-			self checkNoFileWouldBeLost.
-			self isShown ifTrue: [ self unloadFiles ].
-			repository discardChanges.
-			self checkout: startCommit.
-			isLoaded := false ]
+		self isShown ifTrue: [ self keepChanges ].
+		self checkNoFileWouldBeLost.
+		self isShown
+			ifTrue: [
+				self
+					unloadFiles;
+					unloadChanges ]
+			ifFalse: [ repository discardChanges ].
+		self checkout: startCommit.
+		isLoaded := false ]
 ]
 
 { #category : 'initialization' }
@@ -433,17 +437,23 @@ IndependentFix >> installFiles: aDictionary [
 
 { #category : 'private' }
 IndependentFix >> installSnapshots: aDictionary [
-	"One loader for all the packages, because a class can have its superclass in another package of the fix."
+	"One loader for all the packages, because a class can have its superclass in another package of the fix.
+	Before Pharo 15, the loader adds a class that moves to another package, then removes it with its old package. The second load brings it back, and does nothing when the code is already the right one.
+	The loader removes a package that becomes empty. It is added again, because Iceberg does not see the changes of a package missing from the image."
 
-	| workingCopy loader |
+	| workingCopy |
 	workingCopy := repository workingCopy.
-	loader := MCPackageLoader new.
-	aDictionary keysAndValuesDo: [ :name :snapshot |
-			PackageOrganizer default ensurePackage: name.
-			(workingCopy includesPackageNamed: name) ifFalse: [ workingCopy addPackageNamed: name ].
-			loader updatePackage: (MCPackage named: name) withSnapshot: snapshot ].
-	loader load.
-	aDictionary keysDo: [ :name | workingCopy forceCalculateOneDirtyPackage: (workingCopy packageNamed: name) ]
+	aDictionary keysDo: [ :name |
+		PackageOrganizer default ensurePackage: name.
+		(workingCopy includesPackageNamed: name) ifFalse: [ workingCopy addPackageNamed: name ] ].
+	2 timesRepeat: [
+		| loader |
+		loader := MCPackageLoader new.
+		aDictionary keysAndValuesDo: [ :name :snapshot | loader updatePackage: (MCPackage named: name) withSnapshot: snapshot ].
+		loader load ].
+	aDictionary keysDo: [ :name |
+		PackageOrganizer default ensurePackage: name.
+		workingCopy forceCalculateOneDirtyPackage: (workingCopy packageNamed: name) ]
 ]
 
 { #category : 'testing' }
@@ -848,14 +858,16 @@ IndependentFix >> title [
 
 { #category : 'private' }
 IndependentFix >> unloadChanges [
-	"Come back to the last commit of my branch without a checkout. Iceberg leaves the definition of a class (its tag, slots or comment) when its class side is discarded too, so the packages still modified get the code of the commit."
+	"Come back to the last commit of my branch without a checkout. Iceberg leaves the definition of a class (its tag, slots or comment) when its class side is discarded too, and it removes a class that moved to another package but says that the packages are not modified. So all the packages that were modified get the code of the commit."
 
-	| committedNames snapshots |
+	| committedNames modifiedNames snapshots |
+	modifiedNames := repository modifiedPackages collect: [ :package | package name ] as: Set.
 	repository discardChanges.
 	committedNames := self branch commit packageNames.
 	self removePackagesMissingFrom: committedNames.
+	modifiedNames addAll: (repository modifiedPackages collect: [ :package | package name ]).
 	snapshots := Dictionary new.
-	repository modifiedPackages do: [ :package | (committedNames includes: package name) ifTrue: [ snapshots at: package name put: (self committedSnapshotOf: package name) ] ].
+	modifiedNames do: [ :name | (committedNames includes: name) ifTrue: [ snapshots at: name put: (self committedSnapshotOf: name) ] ].
 	self installSnapshots: snapshots
 ]
 

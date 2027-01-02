@@ -785,6 +785,30 @@ IndependentFixTest >> testSecondCommitCanAddAPackage [
 ]
 
 { #category : 'tests' }
+IndependentFixTest >> testShowACommitThatMovesAClassToAnotherPackage [
+	"The class is removed from a package and added to another one by the same load."
+
+	self createClassNamed: #IndependentFixAddedMock inPackage: self addedPackageName.
+	self mock compile: 'first ^ 1'.
+	self commitOnAllBranches: 'Add a package'.
+	firstFix show.
+	self mock compile: 'second ^ 2'.
+	firstFix addCommit: 'Move the mock'.
+	self mock package: self addedPackageName.
+	firstFix showCommit: firstFix commits first.
+	self assert: self mock package name equals: self packageName.
+	self assert: (self valueOf: #second) equals: 2.
+	firstFix showCommit: firstFix commits last.
+	self assert: self mock package name equals: self addedPackageName.
+	self assert: (self valueOf: #first) equals: 1.
+	self assert: (self valueOf: #second) equals: 2.
+	firstFix hide.
+	self assert: self mock package name equals: self packageName.
+	self deny: (self mock includesSelector: #second).
+	self deny: repository isModified
+]
+
+{ #category : 'tests' }
 IndependentFixTest >> testShowAfterACheckoutMadeWithIceberg [
 	"The changes are lost by the checkout, so the fix comes back as it was the last time it was hidden or shown."
 
